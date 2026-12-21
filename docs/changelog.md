@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- User messages sent as OpenAI content parts (`[{"type": "text", "text": ...}]`) are now cached when every part is text; they share entries with the same plain-string prompt. Messages with image, audio or file parts still bypass the cache.
 - The Redis backend is now tested against a real Redis server in CI (`tests/storage/test_redis_live.py`, enabled by `RECALLM_REDIS_URL`).
 - Concurrent identical async requests are coalesced: while one is in flight, identical requests on the same event loop wait for its result instead of each calling the LLM. If that call fails, the waiting requests make their own call instead of receiving its error. Each caller gets its own copy of the response.
 
