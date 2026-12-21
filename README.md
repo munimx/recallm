@@ -96,7 +96,7 @@ create = cache.wrap(anthropic_client.messages.create, response_model=Message)
 
 - Embeddings miss small but important differences: "Convert 10 miles to km" and "Convert 10 km to miles" score 0.99. Put the part that must match exactly into `cache_context`, and check your threshold with `benchmarks/pairs.py` ([details](https://recallm.dev/benchmarks/#where-semantic-matching-goes-wrong)).
 - `stream=True` bypasses the cache entirely
-- Redis backend is not suitable for namespaces > 5,000 entries without partitioning
+- Lookups score candidates in Python: keep any single context (same `cache_context`, system prompt, model, …) below a few thousand entries
 - Sync callers using `RedisStorage` have no cache timeout; set `socket_timeout` on the sync Redis client
 - Concurrent identical requests are coalesced in the async path only; sync callers in different threads each call the LLM
 

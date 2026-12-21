@@ -273,3 +273,50 @@ async def test_clear_only_deletes_own_prefix(redis_client):
     assert await theirs.anamespace_size("test") == 1
     match = await theirs.asearch([1.0, 0.0], "test", "test-model", "abc123", 0.9)
     assert match is not None and match.entry is not None
+
+
+@pytest.mark.asyncio
+async def test_asearch_reads_only_its_own_context(redis_storage, redis_client):
+    for i in range(5):
+        await redis_storage.astore(make_entry([1.0, 0.0], context_hash=f"other-{i}"))
+    mine = make_entry([1.0, 0.0], context_hash="mine")
+    await redis_storage.astore(mine)
+
+    fetched = []
+    real_pipeline = redis_client.pipeline
+
+    def spying_pipeline(*args, **kwargs):
+        pipe = real_pipeline(*args, **kwargs)
+        real_hmget = pipe.hmget
+        pipe.hmget = lambda key, *fields: fetched.append(key) or real_hmget(key, *fields)
+        return pipe
+
+    redis_client.pipeline = spying_pipeline
+    match = await redis_storage.asearch([1.0, 0.0], "test", "test-model", "mine", 0.9)
+
+    assert match is not None and match.entry is not None and match.entry.id == mine.id
+    assert fetched == [f"llmsc:entry:{mine.id}"]
+
+
+@pytest.mark.asyncio
+async def test_ainvalidate_namespace_leaves_no_keys(redis_storage, redis_client):
+    await redis_storage.astore(make_entry([1.0, 0.0], context_hash="a"))
+    await redis_storage.astore(make_entry([0.0, 1.0], context_hash="b"))
+    await redis_storage.astore(make_entry([1.0, 0.0], namespace="keep"))
+
+    assert await redis_storage.ainvalidate_namespace("test") == 2
+
+    left = sorted(k.decode() for k in await redis_client.keys("*"))
+    assert await redis_storage.anamespace_size("test") == 0
+    assert await redis_storage.anamespace_size("keep") == 1
+    assert len([k for k in left if k.startswith("llmsc:entry:")]) == 1
+    assert len([k for k in left if k.startswith("llmsc:ctx:")]) == 1
+
+
+def test_sync_invalidate_namespace_leaves_no_keys():
+    client = fakeredis.FakeRedis()
+    storage = RedisStorage(fakeredis.aioredis.FakeRedis(), sync_client=client)
+    storage.store(make_entry([1.0, 0.0], context_hash="a"))
+    storage.store(make_entry([0.0, 1.0], context_hash="b"))
+    assert storage.invalidate_namespace("test") == 2
+    assert client.keys("*") == []

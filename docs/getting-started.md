@@ -79,7 +79,7 @@ sync_client = redis.Redis(host="localhost", port=6379, decode_responses=False)
 cache = SemanticCache(storage=RedisStorage(client=async_client, sync_client=sync_client))
 ```
 
-RedisStorage fetches candidate embeddings into Python for cosine similarity, so performance is best below about 5,000 entries per namespace; above that it still works but lookup latency climbs. Partition large workloads into multiple namespaces (for example by tenant, corpus, or time window) to keep each namespace small.
+RedisStorage fetches candidate embeddings into Python for cosine similarity, but only those that share the request's namespace, model and context, so a large namespace with many users or prompts stays fast (about 2 ms at 5,000 entries over 500 contexts). What gets slow is many thousands of entries under one identical context; split those with `cache_context` or namespaces.
 
 ## Multi-threaded use
 
