@@ -724,6 +724,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#performance" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Performance
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#added" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -936,6 +947,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#performance" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Performance
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#added" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1125,6 +1147,10 @@
 <p>All notable changes to Recallm will be documented in this file.</p>
 <p>The format is based on <a href="https://keepachangelog.com/en/1.1.0/">Keep a Changelog</a>.</p>
 <h2 id="unreleased">[Unreleased]</h2>
+<h3 id="performance">Performance</h3>
+<ul>
+<li>Redis lookups read only the entries that can match (same namespace, embedding model and context) instead of every entry in the namespace: 255 ms → 2 ms per lookup with 5,000 entries across 500 contexts. Before, a lookup at that size exceeded the default 200 ms <code>cache_timeout_seconds</code>, so the async path bypassed the cache on every request.</li>
+</ul>
 <h3 id="added">Added</h3>
 <ul>
 <li>User messages sent as OpenAI content parts (<code>[{"type": "text", "text": ...}]</code>) are now cached when every part is text; they share entries with the same plain-string prompt. Messages with image, audio or file parts still bypass the cache.</li>
