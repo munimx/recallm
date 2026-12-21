@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Performance
+- Redis lookups read only the entries that can match (same namespace, embedding model and context) instead of every entry in the namespace: 255 ms → 2 ms per lookup with 5,000 entries across 500 contexts. Before, a lookup at that size exceeded the default 200 ms `cache_timeout_seconds`, so the async path bypassed the cache on every request.
+
 ### Added
 - User messages sent as OpenAI content parts (`[{"type": "text", "text": ...}]`) are now cached when every part is text; they share entries with the same plain-string prompt. Messages with image, audio or file parts still bypass the cache.
 - The Redis backend is now tested against a real Redis server in CI (`tests/storage/test_redis_live.py`, enabled by `RECALLM_REDIS_URL`).

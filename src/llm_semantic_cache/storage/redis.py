@@ -1,6 +1,7 @@
 """RedisStorage — persistent cache backend using redis.asyncio."""
 from __future__ import annotations
 
+import hashlib
 import json
 import time
 from typing import Any, cast
@@ -27,10 +28,10 @@ class RedisStorage(StorageBackend):
     Uses native redis.asyncio for async operations and optional redis.Redis for
     sync operations.
 
-    Scaling note: This backend fetches all candidate vectors from Redis to
-    Python for cosine similarity computation. Performance degrades when a
-    namespace exceeds ~5,000 entries. Use namespace partitioning for larger
-    workloads, or wait for a vector-native backend.
+    Scaling note: entries are indexed per (namespace, embedding model, context
+    hash), and a lookup fetches only the vectors in its own index to score them
+    in Python. Cost grows with the entries sharing one context, not with the
+    whole namespace; keep any single context below a few thousand entries.
 
     Sync timeout: RedisStorage sync methods (store, search, clear, etc.) have no
     timeout protection — if Redis is unresponsive, they block indefinitely. Use
@@ -61,6 +62,27 @@ class RedisStorage(StorageBackend):
     def _ns_index_key(self, namespace: str) -> str:
         return f"{self._prefix}ns:{namespace}"
 
+    def _ctx_index_key(self, namespace: str, embedding_model_id: str, context_hash: str) -> str:
+        """Set of entry ids that one lookup can match."""
+        digest = hashlib.sha256(
+            json.dumps([namespace, embedding_model_id, context_hash]).encode()
+        ).hexdigest()[:32]
+        return f"{self._prefix}ctx:{digest}"
+
+    def _ns_ctx_list_key(self, namespace: str) -> str:
+        """Set of the context index keys in a namespace, for invalidation."""
+        return f"{self._prefix}nsctx:{namespace}"
+
+    def _queue_store(self, pipe: Any, entry: CacheEntry) -> None:
+        key = self._entry_key(entry.id)
+        ctx_key = self._ctx_index_key(entry.namespace, entry.embedding_model_id, entry.context_hash)
+        pipe.hset(key, mapping=_serialize_entry(entry))
+        pipe.sadd(self._ns_index_key(entry.namespace), entry.id)
+        pipe.sadd(ctx_key, entry.id)
+        pipe.sadd(self._ns_ctx_list_key(entry.namespace), ctx_key)
+        if entry.ttl is not None:
+            pipe.pexpire(key, max(1, int(entry.ttl * 1000)))
+
     def _require_sync_client(self) -> Any:
         """Return sync client or raise RuntimeError."""
         if self._sync_client is None:
@@ -72,14 +94,8 @@ class RedisStorage(StorageBackend):
         return self._sync_client
 
     def store(self, entry: CacheEntry) -> None:
-        sync_client = self._require_sync_client()
-        key = self._entry_key(entry.id)
-        payload = _serialize_entry(entry)
-        pipe = sync_client.pipeline()
-        pipe.hset(key, mapping=payload)
-        pipe.sadd(self._ns_index_key(entry.namespace), entry.id)
-        if entry.ttl is not None:
-            pipe.pexpire(key, max(1, int(entry.ttl * 1000)))
+        pipe = self._require_sync_client().pipeline()
+        self._queue_store(pipe, entry)
         pipe.execute()
 
     def search(
@@ -92,7 +108,8 @@ class RedisStorage(StorageBackend):
     ) -> SearchResult | None:
         sync_client = self._require_sync_client()
         ns_key = self._ns_index_key(namespace)
-        entry_ids = sync_client.smembers(ns_key)
+        ctx_key = self._ctx_index_key(namespace, embedding_model_id, context_hash)
+        entry_ids = sync_client.smembers(ctx_key)
         if not entry_ids:
             return None
 
@@ -109,6 +126,7 @@ class RedisStorage(StorageBackend):
         )
         if dead_ids:
             sync_client.srem(ns_key, *dead_ids)
+            sync_client.srem(ctx_key, *dead_ids)
         if not candidate_ids:
             return None
 
@@ -120,6 +138,7 @@ class RedisStorage(StorageBackend):
         winner_data = sync_client.hgetall(self._entry_key(winner_id))
         if not winner_data:
             sync_client.srem(ns_key, winner_id)
+            sync_client.srem(ctx_key, winner_id)
             return SearchResult(entry=None, best_score=best_score)
         return SearchResult(entry=_deserialize_entry(winner_data), best_score=best_score)
 
@@ -133,10 +152,11 @@ class RedisStorage(StorageBackend):
         entry_keys = [
             self._entry_key(eid.decode() if isinstance(eid, bytes) else eid) for eid in entry_ids
         ]
+        ctx_keys = list(sync_client.smembers(self._ns_ctx_list_key(namespace)))
         pipe = sync_client.pipeline()
-        for key in entry_keys:
+        for key in [*entry_keys, *ctx_keys]:
             pipe.delete(key)
-        pipe.delete(ns_key)
+        pipe.delete(ns_key, self._ns_ctx_list_key(namespace))
         pipe.execute()
         return len(entry_ids)
 
@@ -157,13 +177,8 @@ class RedisStorage(StorageBackend):
 
     async def astore(self, entry: CacheEntry) -> None:
         """Store a cache entry in Redis."""
-        key = self._entry_key(entry.id)
-        payload = _serialize_entry(entry)
         pipe = self._client.pipeline()
-        pipe.hset(key, mapping=payload)
-        pipe.sadd(self._ns_index_key(entry.namespace), entry.id)
-        if entry.ttl is not None:
-            pipe.pexpire(key, max(1, int(entry.ttl * 1000)))
+        self._queue_store(pipe, entry)
         await pipe.execute()
 
     async def asearch(
@@ -176,7 +191,8 @@ class RedisStorage(StorageBackend):
     ) -> SearchResult | None:
         """Search for best matching entry in Redis with lazy tombstone cleanup."""
         ns_key = self._ns_index_key(namespace)
-        entry_ids = await self._client.smembers(ns_key)
+        ctx_key = self._ctx_index_key(namespace, embedding_model_id, context_hash)
+        entry_ids = await self._client.smembers(ctx_key)
         if not entry_ids:
             return None
 
@@ -193,6 +209,7 @@ class RedisStorage(StorageBackend):
         )
         if dead_ids:
             await self._client.srem(ns_key, *dead_ids)
+            await self._client.srem(ctx_key, *dead_ids)
         if not candidate_ids:
             return None
 
@@ -204,6 +221,7 @@ class RedisStorage(StorageBackend):
         winner_data = await self._client.hgetall(self._entry_key(winner_id))
         if not winner_data:
             await self._client.srem(ns_key, winner_id)
+            await self._client.srem(ctx_key, winner_id)
             return SearchResult(entry=None, best_score=best_score)
         return SearchResult(entry=_deserialize_entry(winner_data), best_score=best_score)
 
@@ -219,10 +237,11 @@ class RedisStorage(StorageBackend):
             for eid in entry_ids
         ]
 
+        ctx_keys = list(await self._client.smembers(self._ns_ctx_list_key(namespace)))
         pipe = self._client.pipeline()
-        for key in entry_keys:
+        for key in [*entry_keys, *ctx_keys]:
             pipe.delete(key)
-        pipe.delete(ns_key)
+        pipe.delete(ns_key, self._ns_ctx_list_key(namespace))
         await pipe.execute()
 
         return len(entry_ids)
