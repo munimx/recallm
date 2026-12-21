@@ -7,7 +7,8 @@
 | `semantic_cache_hits_total` | Counter | `namespace` | Cache hits |
 | `semantic_cache_misses_total` | Counter | `namespace` | Cache misses |
 | `semantic_cache_errors_total` | Counter | `operation` | Failed cache ops |
-| `semantic_cache_embedding_duration_seconds` | Histogram | — | Embedding latency |
+| `semantic_cache_embedding_latency_seconds` | Histogram | — | Embedding latency |
+| `semantic_cache_namespace_size` | Gauge | `namespace` | Entries per namespace, sampled at most once a minute per process |
 | `semantic_cache_similarity_score` | Histogram | — | Similarity score distribution |
 | `semantic_cache_stream_bypass_total` | Counter | `namespace` | `stream=True` bypasses |
 

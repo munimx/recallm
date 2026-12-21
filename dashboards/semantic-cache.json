@@ -43,7 +43,7 @@
       "type": "timeseries",
       "targets": [
         {
-          "expr": "histogram_quantile(0.95, rate(semantic_cache_embedding_duration_seconds_bucket[5m]))",
+          "expr": "histogram_quantile(0.95, rate(semantic_cache_embedding_latency_seconds_bucket[5m]))",
           "legendFormat": "p95 latency"
         }
       ],
