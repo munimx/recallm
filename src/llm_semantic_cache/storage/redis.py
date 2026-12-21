@@ -73,17 +73,7 @@ class RedisStorage(StorageBackend):
     def store(self, entry: CacheEntry) -> None:
         sync_client = self._require_sync_client()
         key = _entry_key(entry.id)
-        payload = {
-            "id": entry.id,
-            "embedding": json.dumps(entry.embedding),
-            "prompt_text": entry.prompt_text,
-            "context_hash": entry.context_hash,
-            "namespace": entry.namespace,
-            "embedding_model_id": entry.embedding_model_id,
-            "response": json.dumps(entry.response),
-            "created_at": str(entry.created_at),
-            "ttl": str(entry.ttl) if entry.ttl is not None else "",
-        }
+        payload = _serialize_entry(entry)
         pipe = sync_client.pipeline()
         pipe.hset(key, mapping=payload)
         pipe.sadd(_ns_index_key(entry.namespace), entry.id)
@@ -113,45 +103,15 @@ class RedisStorage(StorageBackend):
             pipe.hmget(_entry_key(entry_id), *_FILTER_FIELDS)
         results = pipe.execute()
 
-        candidate_ids: list[str] = []
-        candidate_embeddings: list[list[float]] = []
-        dead_ids: list[str] = []
-
-        for entry_id, data in zip(decoded_ids, results, strict=False):
-            if data is None or all(value is None for value in data):
-                dead_ids.append(entry_id)
-                continue
-
-            row = [
-                value.decode() if isinstance(value, bytes) else (value or "")
-                for value in data
-            ]
-            row_data = dict(zip(_FILTER_FIELDS, row, strict=False))
-            if row_data["embedding_model_id"] != embedding_model_id:
-                continue
-            if row_data["context_hash"] != context_hash:
-                continue
-            ttl_str = row_data["ttl"]
-            created_at_str = row_data["created_at"]
-            ttl = float(ttl_str) if ttl_str else None
-            created_at = float(created_at_str) if created_at_str else None
-            if ttl and created_at and (time.time() - created_at) > ttl:
-                dead_ids.append(entry_id)
-                continue
-            candidate_ids.append(entry_id)
-            candidate_embeddings.append(json.loads(row_data["embedding"]))
-
+        candidate_ids, candidate_embeddings, dead_ids = _filter_candidates(
+            decoded_ids, results, embedding_model_id, context_hash
+        )
         if dead_ids:
             sync_client.srem(ns_key, *dead_ids)
-
         if not candidate_ids:
             return None
 
-        query = np.array(embedding, dtype=np.float64)
-        matrix = np.array(candidate_embeddings, dtype=np.float64)
-        scores = matrix @ query
-        best_idx = int(np.argmax(scores))
-        best_score = float(scores[best_idx])
+        best_idx, best_score = _best_match(embedding, candidate_embeddings)
         if best_score < threshold:
             return SearchResult(entry=None, best_score=best_score)
 
@@ -197,17 +157,7 @@ class RedisStorage(StorageBackend):
     async def astore(self, entry: CacheEntry) -> None:
         """Store a cache entry in Redis."""
         key = _entry_key(entry.id)
-        payload = {
-            "id": entry.id,
-            "embedding": json.dumps(entry.embedding),
-            "prompt_text": entry.prompt_text,
-            "context_hash": entry.context_hash,
-            "namespace": entry.namespace,
-            "embedding_model_id": entry.embedding_model_id,
-            "response": json.dumps(entry.response),
-            "created_at": str(entry.created_at),
-            "ttl": str(entry.ttl) if entry.ttl is not None else "",
-        }
+        payload = _serialize_entry(entry)
         pipe = self._client.pipeline()
         pipe.hset(key, mapping=payload)
         pipe.sadd(_ns_index_key(entry.namespace), entry.id)
@@ -237,53 +187,22 @@ class RedisStorage(StorageBackend):
             pipe.hmget(_entry_key(entry_id), *_FILTER_FIELDS)
         results = await pipe.execute()
 
-        candidate_ids: list[str] = []
-        candidate_embeddings: list[list[float]] = []
-        dead_ids: list[str] = []
-
-        for entry_id, data in zip(decoded_ids, results, strict=False):
-            if data is None or all(value is None for value in data):
-                dead_ids.append(entry_id)
-                continue
-
-            row = [
-                value.decode() if isinstance(value, bytes) else (value or "")
-                for value in data
-            ]
-            row_data = dict(zip(_FILTER_FIELDS, row, strict=False))
-            if row_data["embedding_model_id"] != embedding_model_id:
-                continue
-            if row_data["context_hash"] != context_hash:
-                continue
-
-            ttl_str = row_data["ttl"]
-            created_at_str = row_data["created_at"]
-            ttl = float(ttl_str) if ttl_str else None
-            created_at = float(created_at_str) if created_at_str else None
-            if ttl and created_at and (time.time() - created_at) > ttl:
-                dead_ids.append(entry_id)
-                continue
-
-            candidate_ids.append(entry_id)
-            candidate_embeddings.append(json.loads(row_data["embedding"]))
-
+        candidate_ids, candidate_embeddings, dead_ids = _filter_candidates(
+            decoded_ids, results, embedding_model_id, context_hash
+        )
         if dead_ids:
             await self._client.srem(ns_key, *dead_ids)
-
         if not candidate_ids:
             return None
 
-        query = np.array(embedding, dtype=np.float64)
-        matrix = np.array(candidate_embeddings, dtype=np.float64)
-        scores = matrix @ query
-        best_idx = int(np.argmax(scores))
-        best_score = float(scores[best_idx])
+        best_idx, best_score = _best_match(embedding, candidate_embeddings)
         if best_score < threshold:
             return SearchResult(entry=None, best_score=best_score)
 
         winner_id = candidate_ids[best_idx]
         winner_data = await self._client.hgetall(_entry_key(winner_id))
         if not winner_data:
+            await self._client.srem(ns_key, winner_id)
             return SearchResult(entry=None, best_score=best_score)
         return SearchResult(entry=_deserialize_entry(winner_data), best_score=best_score)
 
@@ -324,6 +243,61 @@ class RedisStorage(StorageBackend):
     async def anamespace_size(self, namespace: str) -> int:
         """Return the number of (potentially live) entries in a namespace."""
         return cast(int, await self._client.scard(_ns_index_key(namespace)))
+
+
+def _serialize_entry(entry: CacheEntry) -> dict[str, str]:
+    return {
+        "id": entry.id,
+        "embedding": json.dumps(entry.embedding),
+        "prompt_text": entry.prompt_text,
+        "context_hash": entry.context_hash,
+        "namespace": entry.namespace,
+        "embedding_model_id": entry.embedding_model_id,
+        "response": json.dumps(entry.response),
+        "created_at": str(entry.created_at),
+        "ttl": str(entry.ttl) if entry.ttl is not None else "",
+    }
+
+
+def _filter_candidates(
+    entry_ids: list[str],
+    rows: list[Any],
+    embedding_model_id: str,
+    context_hash: str,
+) -> tuple[list[str], list[list[float]], list[str]]:
+    """Split HMGET rows into live candidates and dead (expired or missing) ids."""
+    candidate_ids: list[str] = []
+    candidate_embeddings: list[list[float]] = []
+    dead_ids: list[str] = []
+    now = time.time()
+    for entry_id, data in zip(entry_ids, rows, strict=False):
+        if data is None or all(value is None for value in data):
+            dead_ids.append(entry_id)
+            continue
+        row = dict(
+            zip(
+                _FILTER_FIELDS,
+                [v.decode() if isinstance(v, bytes) else (v or "") for v in data],
+                strict=False,
+            )
+        )
+        if row["embedding_model_id"] != embedding_model_id or row["context_hash"] != context_hash:
+            continue
+        ttl = float(row["ttl"]) if row["ttl"] else None
+        created_at = float(row["created_at"]) if row["created_at"] else None
+        if ttl and created_at and (now - created_at) > ttl:
+            dead_ids.append(entry_id)
+            continue
+        candidate_ids.append(entry_id)
+        candidate_embeddings.append(json.loads(row["embedding"]))
+    return candidate_ids, candidate_embeddings, dead_ids
+
+
+def _best_match(query: list[float], embeddings: list[list[float]]) -> tuple[int, float]:
+    """Index and score of the most similar vector (all vectors are unit length)."""
+    scores = np.array(embeddings, dtype=np.float64) @ np.array(query, dtype=np.float64)
+    best_idx = int(np.argmax(scores))
+    return best_idx, float(scores[best_idx])
 
 
 def _deserialize_entry(data: dict[bytes | str, bytes | str]) -> CacheEntry:
