@@ -563,6 +563,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#wrap-reference" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        wrap() reference
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#threshold-profiles" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -814,6 +825,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#wrap-reference" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        wrap() reference
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#threshold-profiles" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -917,7 +939,30 @@
 <td><code>cache_timeout_seconds</code></td>
 <td><code>float</code></td>
 <td><code>0.2</code></td>
-<td>Timeout for cache operations (async path only). On timeout, a structlog <code>warning</code> (<code>cache.timeout_exceeded</code>) is emitted with <code>elapsed_ms</code>, <code>timeout_ms</code>, and <code>action=bypass</code></td>
+<td>Timeout for cache storage operations (async path only; embedding is not covered). On timeout, a structlog <code>warning</code> (<code>cache.timeout_exceeded</code>) is emitted with <code>elapsed_ms</code>, <code>timeout_ms</code>, and <code>action=bypass</code></td>
+</tr>
+</tbody>
+</table>
+<h2 id="wrap-reference"><code>wrap()</code> reference</h2>
+<p><code>cache.wrap(fn, *, mode="auto", response_model=None)</code> returns a callable with the same arguments as <code>fn</code>, plus two cache-only keyword arguments: <code>cache_context</code> (required dict) and <code>cache_namespace</code> (optional str).</p>
+<table>
+<thead>
+<tr>
+<th>Argument</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>mode</code></td>
+<td><code>"auto"</code></td>
+<td><code>"sync"</code> or <code>"async"</code>; <code>"auto"</code> detects coroutine functions</td>
+</tr>
+<tr>
+<td><code>response_model</code></td>
+<td><code>None</code></td>
+<td>Pydantic class (e.g. <code>openai.types.chat.ChatCompletion</code>, <code>anthropic.types.Message</code>) used to rebuild cached responses, so hits return the same type as misses. Without it, the type of the first miss is reused; hits before any miss (e.g. right after a restart) return dicts</td>
 </tr>
 </tbody>
 </table>

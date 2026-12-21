@@ -757,6 +757,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#documentation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Documentation
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#changed" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -980,6 +991,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#documentation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Documentation
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#changed" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1165,6 +1187,11 @@
 <li>The once-a-minute namespace size check (large-namespace warning, size gauge) was skipped for the first minute after the machine booted, because it compared <code>time.monotonic()</code> against 0. Common on fresh containers and CI runners.</li>
 <li><code>InMemoryStorage</code> stored and returned the caller's response object itself, so editing a response after a miss or a hit changed what later hits returned. It now stores a JSON copy (rejecting non-JSON values, as <code>RedisStorage</code> does) and gives each hit its own copy.</li>
 <li>Three Grafana dashboard panels never showed data: Embedding Latency queried a metric name the code doesn't emit, and Namespace Entry Counts / Total Cache Entries queried a gauge that didn't exist. The dashboard now uses <code>semantic_cache_embedding_latency_seconds</code>, and a new <code>semantic_cache_namespace_size</code> gauge is emitted. A test checks every dashboard query against the emitted metrics.</li>
+</ul>
+<h3 id="documentation">Documentation</h3>
+<ul>
+<li>README: fixed the CI badge, added a "Going to production" checklist, and made all links absolute so they work on PyPI; the pyproject <code>Documentation</code> URL no longer 404s.</li>
+<li>Documented <code>wrap(response_model=...)</code>, <code>InMemoryStorage(max_entries_per_namespace=...)</code>, Anthropic SDK usage, and corrected the default model size (about 65 MB, not 20 MB).</li>
 </ul>
 <h3 id="changed">Changed</h3>
 <ul>
