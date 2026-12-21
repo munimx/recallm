@@ -29,6 +29,7 @@ hide:
 
 ```python
 from openai import OpenAI
+from openai.types.chat import ChatCompletion
 from recallm import (
     SemanticCache, CacheConfig, InMemoryStorage
 )
@@ -38,7 +39,10 @@ cache = SemanticCache(
     storage=InMemoryStorage(),
     config=CacheConfig(threshold=0.92),
 )
-create = cache.wrap(client.chat.completions.create)
+create = cache.wrap(
+    client.chat.completions.create,
+    response_model=ChatCompletion,
+)
 
 # First call — LLM is invoked, result cached
 response = create(
@@ -48,7 +52,7 @@ response = create(
     cache_context={"user_id": "u123"},
 )
 
-# Semantically equivalent — cache hit, 0ms latency
+# Semantically equivalent — cache hit, no LLM call
 response = create(
     model="gpt-4o-mini",
     messages=[{"role": "user",
@@ -73,7 +77,7 @@ response = create(
 <div class="step-card">
 <div class="step-number">Step 02</div>
 <h3>Embed &amp; search</h3>
-<p>The prompt is converted to a vector locally using a fast ONNX model (~20MB, sub-10ms on CPU). We search your storage backend for entries with cosine similarity above your threshold.</p>
+<p>The prompt is converted to a vector locally using a fast ONNX model (about 65 MB, a few ms per prompt on CPU). We search your storage backend for entries with cosine similarity above your threshold.</p>
 </div>
 <div class="step-card">
 <div class="step-number">Step 03</div>
@@ -121,8 +125,9 @@ If Recallm doesn't help your workload, the [benchmarks page](benchmarks.md) will
 <span class="section-label">Known limitations</span>
 
 - `stream=True` bypasses the cache entirely — streaming responses are not cacheable
-- Redis backend is not suitable for namespaces > 5,000 entries without partitioning
-- Sync callers using `RedisStorage` have no timeout protection — rely on the backend client's own behaviour
+- Lookalike prompts can score as matches ("10 miles to km" vs "10 km to miles": 0.99) — see [where semantic matching goes wrong](benchmarks.md#where-semantic-matching-goes-wrong)
+- Lookups score candidates in Python: keep any single context below a few thousand entries
+- Sync callers using `RedisStorage` have no cache timeout; set `socket_timeout` on the sync Redis client
 
 ---
 

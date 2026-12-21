@@ -23,6 +23,10 @@ Upgrading from 0.3.x: the cache key changed again (prompt message fields and pos
 - `InMemoryStorage` stored and returned the caller's response object itself, so editing a response after a miss or a hit changed what later hits returned. It now stores a JSON copy (rejecting non-JSON values, as `RedisStorage` does) and gives each hit its own copy.
 - Three Grafana dashboard panels never showed data: Embedding Latency queried a metric name the code doesn't emit, and Namespace Entry Counts / Total Cache Entries queried a gauge that didn't exist. The dashboard now uses `semantic_cache_embedding_latency_seconds`, and a new `semantic_cache_namespace_size` gauge is emitted. A test checks every dashboard query against the emitted metrics.
 
+### Documentation
+- README: fixed the CI badge, added a "Going to production" checklist, and made all links absolute so they work on PyPI; the pyproject `Documentation` URL no longer 404s.
+- Documented `wrap(response_model=...)`, `InMemoryStorage(max_entries_per_namespace=...)`, Anthropic SDK usage, and corrected the default model size (about 65 MB, not 20 MB).
+
 ### Changed
 - Recallm no longer prints every cache hit and miss to stdout. Log events go to the standard-library logger `recallm` and are silent until the application configures logging (`logging.basicConfig(level=logging.INFO)`). Apps that configure structlog still get its processors applied.
 
