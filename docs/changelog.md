@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+- Concurrent identical async requests are coalesced: while one is in flight, identical requests on the same event loop wait for its result instead of each calling the LLM. If that call fails, the waiting requests make their own call instead of receiving its error. Each caller gets its own copy of the response.
+
 ### Fixed
 - Three Grafana dashboard panels never showed data: Embedding Latency queried a metric name the code doesn't emit, and Namespace Entry Counts / Total Cache Entries queried a gauge that didn't exist. The dashboard now uses `semantic_cache_embedding_latency_seconds`, and a new `semantic_cache_namespace_size` gauge is emitted. A test checks every dashboard query against the emitted metrics.
 
