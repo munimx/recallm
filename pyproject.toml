@@ -35,7 +35,7 @@ dependencies = [
 [project.urls]
 Homepage = "https://recallm.dev"
 Repository = "https://github.com/munimx/recallm"
-Documentation = "https://recallm.dev/docs"
+Documentation = "https://recallm.dev"
 Issues = "https://github.com/munimx/recallm/issues"
 Changelog = "https://github.com/munimx/recallm/blob/main/CHANGELOG.md"
 
