@@ -30,7 +30,7 @@ cached(
 
 ## Understanding `cache_context`
 
-`cache_context` is required because semantically similar prompts can still need different answers based on hidden state like user, document, or session; if you omit it, you risk incorrect hits. Treat it as part of correctness, not an optional optimization knob.
+The request itself is already part of the key: `model`, the system prompt, earlier turns and parameters like `temperature` or `tools` must match exactly for a hit, and only the last user message is compared by meaning. `cache_context` covers what the request does *not* show. It is required because semantically similar prompts can still need different answers based on hidden state like user, document, or session; if you omit it, you risk incorrect hits. Treat it as part of correctness, not an optional optimization knob.
 
 ```python
 # Good: context that affects the answer
@@ -41,6 +41,16 @@ cache_context={"request_id": str(uuid4())}  # unique every call = 0% hit rate
 
 # Wrong: skipping context that does affect the answer
 cache_context={}  # answer depends on user_id → wrong cache hits
+```
+
+## Getting the same response type back
+
+Responses are stored as JSON. On a hit, Recallm rebuilds the Pydantic type your function returned on its first miss, so `resp.choices[0].message.content` works on hits too. After a restart, the first hits happen before any miss, so pass the type explicitly:
+
+```python
+from openai.types.chat import ChatCompletion
+
+create = cache.wrap(client.chat.completions.create, response_model=ChatCompletion)
 ```
 
 ## Choosing a threshold
@@ -106,5 +116,5 @@ print(stats.namespace_sizes)  # entry counts per namespace
 |---|---|---|
 | Missing `cache_context` | `ValueError` on every call | Pass `cache_context={}` |
 | Unique value in `cache_context` | 0% hit rate | Only include context that affects the answer |
-| Switching embedding models without clearing | Wrong hits (silent) | Call `invalidate_namespace()` after model change |
+| Switching embedding models without clearing | Old entries are never hit but still use memory | Call `invalidate_namespace()` after a model change |
 | Using `stream=True` | Cache always bypassed | Use non-streaming for cacheable requests |

@@ -27,15 +27,26 @@ class InMemoryStorage(StorageBackend):
     race at the Python level.
     """
 
-    def __init__(self) -> None:
-        # namespace -> list of CacheEntry (live entries only)
+    def __init__(self, max_entries_per_namespace: int | None = 10_000) -> None:
+        """Args:
+        max_entries_per_namespace: When a namespace is full, storing a new
+            entry evicts its oldest one. None means unbounded (memory then
+            only shrinks through TTL expiry or invalidation).
+        """
+        # namespace -> list of CacheEntry, oldest first
         self._store: dict[str, list[CacheEntry]] = {}
+        # entry id -> embedding as a float32 array, so search doesn't convert lists
+        self._vectors: dict[str, np.ndarray] = {}
+        self._max_entries = max_entries_per_namespace
 
     def store(self, entry: CacheEntry) -> None:
-        """Store a cache entry, creating the namespace bucket if needed."""
-        if entry.namespace not in self._store:
-            self._store[entry.namespace] = []
-        self._store[entry.namespace].append(entry)
+        """Store a cache entry, evicting the namespace's oldest entry when full."""
+        entries = self._store.setdefault(entry.namespace, [])
+        entries.append(entry)
+        self._vectors[entry.id] = np.asarray(entry.embedding, dtype=np.float32)
+        if self._max_entries is not None:
+            while len(entries) > self._max_entries:
+                self._vectors.pop(entries.pop(0).id, None)
 
     def search(
         self,
@@ -67,6 +78,8 @@ class InMemoryStorage(StorageBackend):
 
         if expired:
             self._store[namespace] = live
+            for entry in expired:
+                self._vectors.pop(entry.id, None)
 
         # Filter by model_id and context_hash.
         candidates = [
@@ -79,8 +92,8 @@ class InMemoryStorage(StorageBackend):
 
         # Vectorized cosine similarity: all embeddings are already L2-normalized,
         # so dot product equals cosine similarity.
-        query = np.array(embedding, dtype=np.float64)
-        matrix = np.array([e.embedding for e in candidates], dtype=np.float64)
+        query = np.asarray(embedding, dtype=np.float32)
+        matrix = np.stack([self._vectors[e.id] for e in candidates])
         scores = matrix @ query  # shape: (n_candidates,)
 
         best_idx = int(np.argmax(scores))
@@ -92,11 +105,14 @@ class InMemoryStorage(StorageBackend):
     def invalidate_namespace(self, namespace: str) -> int:
         """Delete all entries in a namespace. Returns count of deleted entries."""
         entries = self._store.pop(namespace, [])
+        for entry in entries:
+            self._vectors.pop(entry.id, None)
         return len(entries)
 
     def clear(self) -> None:
         """Delete all entries in all namespaces."""
         self._store.clear()
+        self._vectors.clear()
 
     def namespace_size(self, namespace: str) -> int:
         """Return the count of live (non-expired) entries in a namespace."""
@@ -141,12 +157,13 @@ class ThreadSafeInMemoryStorage(InMemoryStorage):
 
     When to use which:
     - InMemoryStorage: single-threaded scripts, synchronous test suites.
-    - ThreadSafeInMemoryStorage: multi-threaded applications, async frameworks,
-      anything running more than one thread.
+    - ThreadSafeInMemoryStorage: anything that calls the cache from more than
+      one thread (threaded web servers, background workers). A single-threaded
+      asyncio app is fine with InMemoryStorage.
     """
 
-    def __init__(self) -> None:
-        super().__init__()
+    def __init__(self, max_entries_per_namespace: int | None = 10_000) -> None:
+        super().__init__(max_entries_per_namespace)
         self._lock = threading.RLock()
 
     def store(self, entry: CacheEntry) -> None:

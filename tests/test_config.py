@@ -49,3 +49,13 @@ def test_cache_config_is_frozen() -> None:
 def test_cache_config_resolved_threshold_uses_profile() -> None:
     config = CacheConfig(threshold="strict")
     assert config.resolved_threshold() == 0.97
+
+
+def test_integer_threshold_accepted() -> None:
+    assert CacheConfig(threshold=1).resolved_threshold() == 1.0
+    assert CacheConfig(threshold=0).resolved_threshold() == 0.0
+
+
+def test_bool_threshold_rejected() -> None:
+    with pytest.raises(ValueError):
+        CacheConfig(threshold=True).resolved_threshold()

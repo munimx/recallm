@@ -7,7 +7,7 @@ hide:
 <div class="hero-grid">
 <div class="hero-content">
 
-<span class="hero-eyebrow">Python Library · MIT License · v0.2.0</span>
+<span class="hero-eyebrow">Python Library · MIT License · v0.3.0</span>
 
 <h1 class="hero-title">Ask once,<br>recall forever.</h1>
 

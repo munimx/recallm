@@ -201,3 +201,25 @@ def test_thread_safe_storage_invalidate_namespace() -> None:
     count = storage.invalidate_namespace("test")
     assert count == 2
     assert storage.namespace_size("test") == 0
+
+
+def test_max_entries_evicts_oldest_in_namespace() -> None:
+    storage = InMemoryStorage(max_entries_per_namespace=2)
+    old = make_entry([1.0, 0.0], namespace="ns")
+    mid = make_entry([0.0, 1.0], namespace="ns")
+    new = make_entry([0.6, 0.8], namespace="ns")
+    other = make_entry([1.0, 0.0], namespace="other")
+    for e in (old, mid, other, new):
+        storage.store(e)
+
+    assert storage.namespace_size("ns") == 2
+    assert storage.namespace_size("other") == 1
+    result = storage.search([1.0, 0.0], "ns", "test-model", "abc123", 0.99)
+    assert result is not None and result.entry is None  # the [1, 0] entry is gone
+
+
+def test_thread_safe_storage_accepts_max_entries() -> None:
+    storage = ThreadSafeInMemoryStorage(max_entries_per_namespace=1)
+    storage.store(make_entry([1.0, 0.0]))
+    storage.store(make_entry([0.0, 1.0]))
+    assert storage.namespace_size("test") == 1

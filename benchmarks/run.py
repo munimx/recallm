@@ -22,47 +22,19 @@ from benchmarks.distributions import (
 from benchmarks.report import format_report
 
 
-def run_benchmark(
-    prompts: list[str],
-    threshold: float,
-    model_name: str = "fake-benchmark-model",
-) -> dict:
+def run_benchmark(prompts: list[str], threshold: float, embedder: object) -> dict:
     """Run a cache hit rate benchmark on a prompt distribution.
 
-    Uses InMemoryStorage and a deterministic FakeEmbedder so benchmarks
-    run without any ML model or LLM API.
+    Uses InMemoryStorage and the real default embedder; the "LLM" is a stub,
+    so no API calls are made.
     """
-    import math
-
     from llm_semantic_cache.cache import SemanticCache
     from llm_semantic_cache.config import CacheConfig
-    from llm_semantic_cache.embeddings import _l2_normalize
     from llm_semantic_cache.storage.memory import InMemoryStorage
-
-    class BenchmarkEmbedder:
-        """Embedder that produces embeddings sensitive to prompt similarity."""
-
-        def __init__(self) -> None:
-            self._model_name = model_name
-
-        @property
-        def model_id(self) -> str:
-            return self._model_name
-
-        def embed(self, text: str) -> list[float]:
-            # Hash-based embedding: similar strings → similar vectors
-            # This is a rough simulation; real benchmarks use the real model.
-            words = text.lower().split()
-            dim = 32
-            vec = [0.0] * dim
-            for word in words:
-                for i, ch in enumerate(word[:dim]):
-                    vec[i % dim] += math.sin(ord(ch) * (i + 1) * 0.1)
-            return _l2_normalize(vec)
 
     storage = InMemoryStorage()
     config = CacheConfig(threshold=threshold, cache_timeout_seconds=10.0)
-    cache = SemanticCache(storage=storage, config=config, embedder=BenchmarkEmbedder())
+    cache = SemanticCache(storage=storage, config=config, embedder=embedder)  # type: ignore[arg-type]
 
     call_count = 0
 
@@ -94,6 +66,9 @@ def run_benchmark(
 
 
 def main() -> None:
+    from llm_semantic_cache.embeddings import FastEmbedEmbedder
+
+    embedder = FastEmbedEmbedder()
     benchmarks = [
         {
             "name": "FAQ / Support Bot",
@@ -124,7 +99,7 @@ def main() -> None:
     results = []
     for b in benchmarks:
         print(f"Running: {b['name']}...", flush=True)
-        stats = run_benchmark(b["prompts"], b["threshold"])
+        stats = run_benchmark(b["prompts"], b["threshold"], embedder)
         results.append(
             {
                 "use_case": b["name"],

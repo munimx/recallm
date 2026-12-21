@@ -15,12 +15,12 @@ LARGE_NAMESPACE_THRESHOLD: Final[int] = 5_000
 
 def resolve_threshold(profile_or_float: str | float) -> float:
     """Resolve a named profile or raw float to a threshold value."""
-    if isinstance(profile_or_float, float):
+    if isinstance(profile_or_float, (int, float)) and not isinstance(profile_or_float, bool):
         if not 0.0 <= profile_or_float <= 1.0:
             raise ValueError(
                 f"Threshold must be between 0.0 and 1.0, got {profile_or_float}"
             )
-        return profile_or_float
+        return float(profile_or_float)
     if profile_or_float not in THRESHOLD_PROFILES:
         valid = ", ".join(f'"{k}"' for k in THRESHOLD_PROFILES)
         raise ValueError(
@@ -49,7 +49,11 @@ class CacheConfig:
     """Embedding model identifier. Used for model_id tagging on cache entries."""
 
     cache_timeout_seconds: float = 0.2
-    """Timeout in seconds for cache operations (embed + storage lookup).
+    """Timeout in seconds for cache storage operations (lookup and store).
+
+    Embedding is not covered: it runs in a worker thread in the async path.
+    Call ``await cache.async_warmup()`` at startup so the first request does not
+    pay the model-load cost.
 
     IMPORTANT: This timeout is enforced only in the async path (asyncio.wait_for).
     Sync callers using RedisStorage have no timeout protection — if Redis is slow

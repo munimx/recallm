@@ -243,3 +243,33 @@ def test_clear_sync_removes_all_entries():
     assert storage.namespace_size("a") == 0
     assert storage.namespace_size("b") == 0
     assert storage.namespace_size("c") == 0
+
+
+@pytest.mark.asyncio
+async def test_asearch_drops_winner_that_vanished_before_fetch(redis_storage, redis_client):
+    entry = make_entry([1.0, 0.0])
+    await redis_storage.astore(entry)
+
+    async def vanished(_key):
+        return {}
+
+    redis_client.hgetall = vanished  # entry expires between HMGET and HGETALL
+    match = await redis_storage.asearch([1.0, 0.0], "test", "test-model", "abc123", 0.9)
+
+    assert match is not None and match.entry is None
+    assert await redis_client.scard("llmsc:ns:test") == 0
+
+
+@pytest.mark.asyncio
+async def test_clear_only_deletes_own_prefix(redis_client):
+    mine = RedisStorage(redis_client, prefix="app-a:")
+    theirs = RedisStorage(redis_client, prefix="app-b:")
+    await mine.astore(make_entry([1.0, 0.0]))
+    await theirs.astore(make_entry([1.0, 0.0]))
+
+    await mine.aclear()
+
+    assert await mine.anamespace_size("test") == 0
+    assert await theirs.anamespace_size("test") == 1
+    match = await theirs.asearch([1.0, 0.0], "test", "test-model", "abc123", 0.9)
+    assert match is not None and match.entry is not None

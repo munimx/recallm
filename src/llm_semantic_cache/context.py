@@ -54,3 +54,42 @@ def hash_context(context: dict[str, Any]) -> str:
         ensure_ascii=True,
     )
     return hashlib.sha256(serialized.encode("utf-8")).hexdigest()
+
+
+# Request kwargs that affect delivery, not the answer. Everything else is keyed.
+TRANSPORT_KWARGS: frozenset[str] = frozenset(
+    {"timeout", "extra_headers", "extra_query", "user", "metadata", "stream", "stream_options"}
+)
+
+
+def _lenient_default(obj: object) -> object:
+    try:
+        return _canonical_default(obj)
+    except TypeError:
+        # e.g. the OpenAI SDK's NOT_GIVEN sentinel. An unstable repr only costs hits.
+        return repr(obj)
+
+
+def hash_request(
+    cache_context: dict[str, Any],
+    other_messages: list[Any],
+    args: tuple[Any, ...],
+    kwargs: dict[str, Any],
+) -> str:
+    """Hash everything except the embedded prompt that can change the answer.
+
+    Combines the user-supplied cache_context (strict: unknown types raise),
+    the non-prompt messages, positional args, and all kwargs except
+    ``messages`` and TRANSPORT_KWARGS.
+    """
+    request = {
+        "messages": other_messages,
+        "args": list(args),
+        "kwargs": {
+            k: v for k, v in kwargs.items() if k != "messages" and k not in TRANSPORT_KWARGS
+        },
+    }
+    serialized = json.dumps(
+        request, sort_keys=True, separators=(",", ":"), default=_lenient_default
+    )
+    return hash_context({"context": hash_context(cache_context), "request": serialized})

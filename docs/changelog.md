@@ -4,6 +4,32 @@ All notable changes to Recallm will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.3.0] — 2026-12-21
+
+### Fixed
+- **Wrong answers across models, prompts and conversations.** The cache key covered only the last user message and `cache_context`, so a request with a different `model`, system prompt, conversation history, `temperature`, `tools` or `response_format` could be served another request's answer. The key now includes every non-prompt message and every request parameter except transport-only ones (`timeout`, `extra_headers`, `extra_query`, `user`, `metadata`, `stream`, `stream_options`). **Entries written by 0.2.x no longer match.**
+- Cache hits returned a plain `dict` when the wrapped function returns a Pydantic model (e.g. OpenAI's `ChatCompletion`). Hits now return the same type; pass `wrap(..., response_model=ChatCompletion)` so this also holds right after a restart.
+- The async path blocked the event loop while embedding. Embedding now runs in a worker thread.
+- `stats()` raised `RuntimeError` for a `RedisStorage` without `sync_client`.
+- The async Redis search left a vanished entry in the namespace index (the sync path already removed it).
+- `CacheConfig(threshold=1)` was rejected as an unknown profile.
+- A multimodal last user message now bypasses the cache cleanly instead of logging an error.
+
+### Added
+- `RedisStorage(prefix=...)`, so apps sharing one Redis don't share keys or wipe each other on `clear()`.
+- `InMemoryStorage(max_entries_per_namespace=10_000)`: evicts the oldest entry when full (also on `ThreadSafeInMemoryStorage`).
+- `benchmarks/pairs.py` and a "Where semantic matching goes wrong" section in the benchmark docs.
+- Python 3.13 support.
+
+### Changed
+- In-memory lookups are about 14× faster (2.3 ms instead of 32 ms at 5,000 entries).
+- The hit-rate benchmark now uses the real default embedder.
+- The `redis` extra no longer installs `fakeredis`.
+- `cache_timeout_seconds` covers storage operations only, as the code always did; the docstring claimed it also covered embedding.
+
+### Removed
+- Unused internal modules and helpers: `models.ChatCompletionRequest`, `ChatCompletionResponse`, `Choice`, `UsageInfo`, `similarity.cosine_similarity`, `metrics.configure_logging`.
+
 ## [0.2.0] — 2026-03-10
 
 ### Added
