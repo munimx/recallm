@@ -58,11 +58,15 @@ def hash_context(context: dict[str, Any]) -> str:
 
 # Request kwargs that affect delivery, not the answer. Everything else is keyed.
 TRANSPORT_KWARGS: frozenset[str] = frozenset(
-    {"timeout", "extra_headers", "extra_query", "user", "metadata", "stream", "stream_options"}
+    {"timeout", "extra_query", "user", "metadata", "stream", "stream_options"}
 )
 
 
 def _lenient_default(obj: object) -> object:
+    if isinstance(obj, type) and hasattr(obj, "model_json_schema"):
+        # A Pydantic class (e.g. response_format=Answer): key on its schema, so
+        # editing the class between deploys doesn't reuse old answers.
+        return obj.model_json_schema()
     try:
         return _canonical_default(obj)
     except TypeError:

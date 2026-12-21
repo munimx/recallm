@@ -96,3 +96,24 @@ async def test_uncopyable_response_falls_back_to_own_call(fake_embedder: Any) ->
     )
     assert all("lock" in r for r in results)
     assert calls == 3
+
+
+@pytest.mark.asyncio
+async def test_followers_do_not_see_leaders_later_edits(fake_embedder: Any) -> None:
+    async def create(**_: Any) -> dict[str, Any]:
+        await asyncio.sleep(0.05)
+        return {"text": "original"}
+
+    wrapped = make(fake_embedder).wrap(create)
+
+    async def leader() -> dict[str, Any]:
+        r = await wrapped(messages=MESSAGES, cache_context={})
+        r["text"] = "LEADER-PRIVATE-EDIT"  # runs before followers wake up
+        return r
+
+    async def follower() -> dict[str, Any]:
+        await asyncio.sleep(0.01)
+        return await wrapped(messages=MESSAGES, cache_context={})
+
+    _, got = await asyncio.gather(leader(), follower())
+    assert got == {"text": "original"}

@@ -65,8 +65,8 @@ def test_followup_in_different_conversation_misses(fake_embedder: Any) -> None:
 
 
 def test_transport_params_do_not_affect_key(fake_embedder: Any) -> None:
-    a = {"messages": [USER], "timeout": 5, "extra_headers": {"X-Request-Id": "1"}, "user": "a"}
-    b = {"messages": [USER], "timeout": 30, "extra_headers": {"X-Request-Id": "2"}, "user": "b"}
+    a = {"messages": [USER], "timeout": 5, "user": "a", "metadata": {"trace": "1"}}
+    b = {"messages": [USER], "timeout": 30, "user": "b", "metadata": {"trace": "2"}}
     assert run_twice(fake_embedder, a, b) == 1
 
 
@@ -86,3 +86,44 @@ def test_multimodal_last_user_message_bypasses(fake_embedder: Any) -> None:
     }
     req = {"messages": [USER, image_msg]}
     assert run_twice(fake_embedder, req, req) == 2
+
+
+def test_prompt_message_name_is_part_of_key(fake_embedder: Any) -> None:
+    a = {"messages": [{"role": "user", "name": "alice", "content": "What is my name?"}]}
+    b = {"messages": [{"role": "user", "name": "bob", "content": "What is my name?"}]}
+    assert run_twice(fake_embedder, a, b) == 2
+
+
+def test_prefill_differs_from_earlier_assistant_turn(fake_embedder: Any) -> None:
+    user = {"role": "user", "content": "List 3 colors"}
+    assistant = {"role": "assistant", "content": "Sure:"}
+    earlier_turn = {"messages": [assistant, user]}
+    prefill = {"messages": [user, assistant]}
+    assert run_twice(fake_embedder, earlier_turn, prefill) == 2
+
+
+def test_extra_headers_are_part_of_key(fake_embedder: Any) -> None:
+    a = {"messages": [USER], "extra_headers": {"anthropic-beta": "feature-a"}}
+    b = {"messages": [USER]}
+    assert run_twice(fake_embedder, a, b) == 2
+
+
+def test_pydantic_response_format_keyed_by_schema() -> None:
+    from pydantic import BaseModel, Field
+
+    from llm_semantic_cache.context import hash_request
+
+    def make(desc: str) -> type[BaseModel]:
+        class Answer(BaseModel):
+            city: str = Field(description=desc)
+
+        Answer.__qualname__ = "Answer"  # same name across deploys
+        return Answer
+
+    v1, v2 = make("the capital"), make("the largest city")
+    assert hash_request({}, [], (), {"response_format": v1}) != hash_request(
+        {}, [], (), {"response_format": v2}
+    )
+    assert hash_request({}, [], (), {"response_format": v1}) == hash_request(
+        {}, [], (), {"response_format": make("the capital")}
+    )

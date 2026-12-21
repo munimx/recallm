@@ -10,9 +10,10 @@ def split_prompt(messages: list[Any]) -> tuple[str, list[Any]] | None:
     """Split messages into the prompt to embed and everything else.
 
     The prompt is the last non-empty message with role='user'. The rest
-    (system prompts, earlier turns, trailing messages) is returned so it can
-    be hashed into the cache key: two requests only share a cache entry when
-    all of it matches exactly.
+    (system prompts, earlier turns, trailing messages, and the prompt message's
+    own fields other than content, in place) is returned so it can be hashed
+    into the cache key: two requests only share a cache entry when all of it
+    matches exactly.
 
     Content given as OpenAI content parts is joined when every part is text.
     Returns None when there is no usable text prompt, including when the last
@@ -38,7 +39,11 @@ def split_prompt(messages: list[Any]) -> tuple[str, list[Any]] | None:
         elif content is not None and not isinstance(content, str):
             return None
         if content and content.strip():
-            return content.strip(), messages[:i] + messages[i + 1 :]
+            # Keep the prompt's slot (role, name, ... minus content) so its other
+            # fields and its position in the conversation are part of the key.
+            fields = m.model_dump() if isinstance(m, ChatMessage) else m
+            slot = {k: v for k, v in fields.items() if k != "content"}
+            return content.strip(), [*messages[:i], slot, *messages[i + 1 :]]
     return None
 
 

@@ -269,7 +269,12 @@ class SemanticCache:
             response = await self._async_lookup_or_call(
                 fn, model_ref, args, kwargs, prompt_text, namespace, context_hash
             )
-            future.set_result(response)
+            # Publish a copy taken now: the caller may edit `response` before
+            # followers wake up.
+            try:
+                future.set_result(copy.deepcopy(response))
+            except Exception:
+                future.set_result(_LEADER_FAILED)
             return response
         finally:
             del self._inflight[key]
