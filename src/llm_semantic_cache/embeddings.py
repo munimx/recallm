@@ -68,7 +68,7 @@ class FastEmbedEmbedder:
                 "fastembed is required for the default embedder. "
                 "Install it with: pip install fastembed\n"
                 "Or use the [torch] extra for sentence-transformers: "
-                "pip install 'llm-semantic-cache[torch]'"
+                "pip install 'recallm[torch]'"
             ) from exc
         return TextEmbedding(model_name=self._model_name)
 
@@ -86,7 +86,7 @@ class FastEmbedEmbedder:
 class SentenceTransformerEmbedder:
     """Embedder using sentence-transformers (optional [torch] extra).
 
-    Requires: pip install 'llm-semantic-cache[torch]'
+    Requires: pip install 'recallm[torch]'
 
     Uses BAAI/bge-small-en-v1.5 by default. Model loads lazily on first embed().
     """
@@ -106,7 +106,7 @@ class SentenceTransformerEmbedder:
         except ImportError as exc:
             raise ImportError(
                 "sentence-transformers is required for SentenceTransformerEmbedder. "
-                "Install it with: pip install 'llm-semantic-cache[torch]'"
+                "Install it with: pip install 'recallm[torch]'"
             ) from exc
         return SentenceTransformer(self._model_name)
 

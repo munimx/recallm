@@ -15,12 +15,12 @@ LARGE_NAMESPACE_THRESHOLD: Final[int] = 5_000
 
 def resolve_threshold(profile_or_float: str | float) -> float:
     """Resolve a named profile or raw float to a threshold value."""
-    if isinstance(profile_or_float, float):
+    if isinstance(profile_or_float, (int, float)) and not isinstance(profile_or_float, bool):
         if not 0.0 <= profile_or_float <= 1.0:
             raise ValueError(
                 f"Threshold must be between 0.0 and 1.0, got {profile_or_float}"
             )
-        return profile_or_float
+        return float(profile_or_float)
     if profile_or_float not in THRESHOLD_PROFILES:
         valid = ", ".join(f'"{k}"' for k in THRESHOLD_PROFILES)
         raise ValueError(
