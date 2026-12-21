@@ -14,8 +14,9 @@ def split_prompt(messages: list[Any]) -> tuple[str, list[Any]] | None:
     be hashed into the cache key: two requests only share a cache entry when
     all of it matches exactly.
 
+    Content given as OpenAI content parts is joined when every part is text.
     Returns None when there is no usable text prompt, including when the last
-    user message has non-text (multimodal) content.
+    user message has non-text parts (images, audio, files).
     """
     for i in range(len(messages) - 1, -1, -1):
         m = messages[i]
@@ -29,7 +30,12 @@ def split_prompt(messages: list[Any]) -> tuple[str, list[Any]] | None:
             continue
         if role != "user":
             continue
-        if content is not None and not isinstance(content, str):
+        if isinstance(content, list):
+            # OpenAI content parts: cacheable only when every part is text.
+            if not all(isinstance(p, dict) and p.get("type") == "text" for p in content):
+                return None
+            content = "\n".join(str(p.get("text") or "") for p in content)
+        elif content is not None and not isinstance(content, str):
             return None
         if content and content.strip():
             return content.strip(), messages[:i] + messages[i + 1 :]

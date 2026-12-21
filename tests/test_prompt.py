@@ -72,3 +72,43 @@ def test_extract_prompt_skips_non_user_messages_in_reverse() -> None:
     messages.append({"role": "user", "content": "final question"})
 
     assert extract_prompt_text(messages) == "final question"
+
+
+def test_text_only_content_parts_are_joined() -> None:
+    messages = [
+        {
+            "role": "user",
+            "content": [
+                {"type": "text", "text": "What is"},
+                {"type": "text", "text": "Python?"},
+            ],
+        }
+    ]
+    assert extract_prompt_text(messages) == "What is\nPython?"
+
+
+def test_content_parts_with_image_are_not_cacheable() -> None:
+    messages = [
+        {"role": "user", "content": "earlier text question"},
+        {
+            "role": "user",
+            "content": [
+                {"type": "text", "text": "What is in this image?"},
+                {"type": "image_url", "image_url": {"url": "https://example.com/a.png"}},
+            ],
+        },
+    ]
+    assert extract_prompt_text(messages) is None
+
+
+def test_text_parts_and_plain_string_share_cache_entry(fake_embedder) -> None:
+    from llm_semantic_cache import CacheConfig, InMemoryStorage, SemanticCache
+
+    calls = []
+    wrapped = SemanticCache(InMemoryStorage(), CacheConfig(), embedder=fake_embedder).wrap(
+        lambda **_: calls.append(1) or {"ok": 1}, mode="sync"
+    )
+    wrapped(messages=[{"role": "user", "content": "What is Python?"}], cache_context={})
+    parts = [{"type": "text", "text": "What is Python?"}]
+    wrapped(messages=[{"role": "user", "content": parts}], cache_context={})
+    assert len(calls) == 1

@@ -2,7 +2,7 @@
 
 ## The decision path
 
-1. Extract the last user message from `messages` — if none found (or it is multimodal), bypass cache and call the LLM.
+1. Extract the last user message from `messages` — text-only content parts are joined; if none found (or it has image, audio or file parts), bypass cache and call the LLM.
 2. Compute `context_hash`: SHA-256 over `cache_context`, every other message (system prompt, earlier turns), and every request kwarg except transport-only ones (`timeout`, `extra_headers`, `extra_query`, `user`, `metadata`, `stream`, `stream_options`).
 3. Embed the prompt text using the configured embedding model.
 4. Search the storage backend for entries matching `namespace`, `embedding_model_id`, and `context_hash` with cosine similarity ≥ threshold.
@@ -27,7 +27,7 @@
 | `cache_namespace` is not a string | `TypeError` and original function is not called |
 | `stream=True` | Cache bypass, original function is called |
 | No user message in `messages` | Cache bypass, original function is called |
-| Last user message is multimodal (list content) | Cache bypass, original function is called |
+| Last user message has image, audio or file parts | Cache bypass, original function is called |
 | Different `model`, system prompt, history or params | Miss |
 | Different namespace | Miss |
 | Different context hash | Miss |
