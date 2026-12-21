@@ -712,15 +712,15 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#unreleased" class="md-nav__link">
+  <a href="#040-2026-12-21" class="md-nav__link">
     <span class="md-ellipsis">
       
-        [Unreleased]
+        [0.4.0] — 2026-12-21
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="[Unreleased]">
+    <nav class="md-nav" aria-label="[0.4.0] — 2026-12-21">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
@@ -935,15 +935,15 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#unreleased" class="md-nav__link">
+  <a href="#040-2026-12-21" class="md-nav__link">
     <span class="md-ellipsis">
       
-        [Unreleased]
+        [0.4.0] — 2026-12-21
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="[Unreleased]">
+    <nav class="md-nav" aria-label="[0.4.0] — 2026-12-21">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
@@ -1146,7 +1146,8 @@
 <h1 id="changelog">Changelog</h1>
 <p>All notable changes to Recallm will be documented in this file.</p>
 <p>The format is based on <a href="https://keepachangelog.com/en/1.1.0/">Keep a Changelog</a>.</p>
-<h2 id="unreleased">[Unreleased]</h2>
+<h2 id="040-2026-12-21">[0.4.0] — 2026-12-21</h2>
+<p>Upgrading from 0.3.x: the cache key changed again (prompt message fields and position, <code>extra_headers</code>, Pydantic <code>response_format</code> schemas), so existing entries stop matching. With Redis, call <code>invalidate_namespace()</code> or <code>clear()</code> after upgrading to free the space they use.</p>
 <h3 id="performance">Performance</h3>
 <ul>
 <li>Redis lookups read only the entries that can match (same namespace, embedding model and context) instead of every entry in the namespace: 255 ms → 2 ms per lookup with 5,000 entries across 500 contexts. Before, a lookup at that size exceeded the default 200 ms <code>cache_timeout_seconds</code>, so the async path bypassed the cache on every request.</li>
