@@ -84,6 +84,14 @@ from openai.types.chat import ChatCompletion
 create = cache.wrap(client.chat.completions.create, response_model=ChatCompletion)
 ```
 
+It works with any client whose call takes `messages=[...]`, e.g. the Anthropic SDK (`system=` and other parameters are part of the key):
+
+```python
+from anthropic.types import Message
+
+create = cache.wrap(anthropic_client.messages.create, response_model=Message)
+```
+
 ## Known limitations
 
 - Embeddings miss small but important differences: "Convert 10 miles to km" and "Convert 10 km to miles" score 0.99. Put the part that must match exactly into `cache_context`, and check your threshold with `benchmarks/pairs.py` ([details](docs/benchmarks.md#where-semantic-matching-goes-wrong)).
