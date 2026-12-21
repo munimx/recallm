@@ -767,3 +767,19 @@ async def test_async_embed_does_not_block_event_loop(fake_embedder: Any) -> None
     task.cancel()
     # A blocking embed would starve the ticker for the whole 0.2s.
     assert ticks >= 5
+
+
+def test_stats_survives_storage_without_sync_size(fake_embedder: Any) -> None:
+    class AsyncOnlyStorage(InMemoryStorage):
+        def namespace_size(self, namespace: str) -> int:
+            raise RuntimeError("no sync client")
+
+    cache = SemanticCache(AsyncOnlyStorage(), CacheConfig(), embedder=fake_embedder)
+
+    def create(**_: Any) -> dict[str, Any]:
+        return RESPONSE
+
+    cache.wrap(create)(messages=MESSAGES, cache_context={})
+    s = cache.stats()
+    assert s.misses == 1
+    assert s.namespace_sizes == {}

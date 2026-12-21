@@ -153,9 +153,12 @@ class SemanticCache:
             if self._similarity_hit_count > 0
             else 0.0
         )
-        namespace_sizes = {
-            ns: self._storage.namespace_size(ns) for ns in self._touched_namespaces
-        }
+        namespace_sizes: dict[str, int] = {}
+        for ns in self._touched_namespaces:
+            try:
+                namespace_sizes[ns] = self._storage.namespace_size(ns)
+            except Exception:  # e.g. RedisStorage without sync_client
+                break
         return CacheStats(
             hits=self._hits,
             misses=self._misses,
