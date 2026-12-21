@@ -1,12 +1,9 @@
-"""Prometheus metrics and structlog configuration for SemanticCache."""
+"""Prometheus metrics for SemanticCache."""
 from __future__ import annotations
 
 import contextlib
 import time as _time
 from collections.abc import Generator
-from typing import Any
-
-import structlog
 
 try:
     from prometheus_client import Counter, Histogram
@@ -44,31 +41,6 @@ try:
     _PROMETHEUS_AVAILABLE = True
 except ImportError:
     _PROMETHEUS_AVAILABLE = False
-
-
-def configure_logging(level: str = "INFO", json_format: bool = False) -> None:
-    """Configure structlog for SemanticCache."""
-    import logging
-
-    processors: list[Any] = [
-        structlog.contextvars.merge_contextvars,
-        structlog.stdlib.add_log_level,
-        structlog.stdlib.add_logger_name,
-        structlog.processors.TimeStamper(fmt="iso"),
-    ]
-    if json_format:
-        processors.append(structlog.processors.JSONRenderer())
-    else:
-        processors.append(structlog.dev.ConsoleRenderer())
-
-    structlog.configure(
-        processors=processors,
-        wrapper_class=structlog.make_filtering_bound_logger(
-            getattr(logging, level.upper(), logging.INFO)
-        ),
-        context_class=dict,
-        logger_factory=structlog.PrintLoggerFactory(),
-    )
 
 
 def record_hit(namespace: str) -> None:

@@ -15,14 +15,6 @@ def reset_structlog_after_test() -> None:
     structlog.reset_defaults()
 
 
-def test_configure_logging_does_not_raise() -> None:
-    metrics.configure_logging()
-
-
-def test_configure_logging_json_format_does_not_raise() -> None:
-    metrics.configure_logging(json_format=True)
-
-
 def test_record_hit_does_not_raise_without_prometheus() -> None:
     if metrics._PROMETHEUS_AVAILABLE:
         pytest.skip("prometheus_client is available")

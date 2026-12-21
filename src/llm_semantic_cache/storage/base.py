@@ -29,7 +29,7 @@ class CacheEntry:
     entries sharing the same model_id."""
 
     response: dict[str, Any]
-    """The cached response (ChatCompletionResponse serialized to dict)."""
+    """The cached response, serialized to a JSON-compatible dict."""
 
     id: str = field(default_factory=lambda: str(uuid.uuid4()))
     """Unique identifier for this entry. Auto-generated."""
