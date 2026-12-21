@@ -18,8 +18,7 @@ def format_report(results: list[dict]) -> str:
         )
     lines.append("")
     lines.append(
-        "_Note: Benchmarks use a hash-based fake embedder, not a real ML model. "
-        "Actual hit rates with all-MiniLM-L6-v2 will differ. "
-        "Run with a real embedder for production-representative numbers._"
+        "_Embedder: BAAI/bge-small-en-v1.5 (the default). Prompts are synthetic; "
+        "measure on your own traffic before tuning thresholds._"
     )
     return "\n".join(lines)
