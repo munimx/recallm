@@ -11,7 +11,7 @@ python -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev,redis]"
 ```
 
-Use `fakeredis` for Redis backend tests; you should not need a real Redis server for the test suite.
+Use `fakeredis` for Redis backend tests; you should not need a real Redis server for the test suite. `tests/storage/test_redis_live.py` also runs against a real server when `RECALLM_REDIS_URL` is set (CI does this), e.g. `RECALLM_REDIS_URL=redis://localhost:6379/15 pytest tests/storage/test_redis_live.py`. It only deletes keys under its own random prefix.
 
 ## Run the checks
 
