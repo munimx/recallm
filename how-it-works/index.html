@@ -881,7 +881,7 @@
 <h2 id="the-decision-path">The decision path</h2>
 <ol>
 <li>Extract the last user message from <code>messages</code> — text-only content parts are joined; if none found (or it has image, audio or file parts), bypass cache and call the LLM.</li>
-<li>Compute <code>context_hash</code>: SHA-256 over <code>cache_context</code>, every other message (system prompt, earlier turns), and every request kwarg except transport-only ones (<code>timeout</code>, <code>extra_headers</code>, <code>extra_query</code>, <code>user</code>, <code>metadata</code>, <code>stream</code>, <code>stream_options</code>).</li>
+<li>Compute <code>context_hash</code>: SHA-256 over <code>cache_context</code>, every other message (system prompt, earlier turns), the prompt message's own fields and position (e.g. <code>name</code>, an assistant prefill after it), and every request kwarg except transport-only ones (<code>timeout</code>, <code>extra_query</code>, <code>user</code>, <code>metadata</code>, <code>stream</code>, <code>stream_options</code>). <code>extra_headers</code> is keyed because headers such as <code>anthropic-beta</code> change the output; put per-request IDs in <code>metadata</code> or the client's default headers instead. A Pydantic class passed as <code>response_format</code> is keyed by its JSON schema.</li>
 <li>Embed the prompt text using the configured embedding model.</li>
 <li>Search the storage backend for entries matching <code>namespace</code>, <code>embedding_model_id</code>, and <code>context_hash</code> with cosine similarity ≥ threshold.</li>
 <li>On hit: return the cached response immediately. (Async only: if an identical request is already in flight, wait for its result instead of searching.)</li>

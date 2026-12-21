@@ -1133,6 +1133,8 @@
 </ul>
 <h3 id="fixed">Fixed</h3>
 <ul>
+<li>More cases where one request could get another's answer: the prompt message's own fields (e.g. OpenAI <code>name</code>) and its position (an assistant prefill after it vs. an earlier assistant turn) were not part of the key; <code>extra_headers</code> (e.g. <code>anthropic-beta</code>) was ignored; and a Pydantic <code>response_format</code> class was keyed by its name, so editing its schema reused old answers. <strong>Entries written before this change no longer match.</strong></li>
+<li>A coalesced follower could receive edits the leading caller made to its response after the call returned. The leader now publishes a copy taken before returning.</li>
 <li>The once-a-minute namespace size check (large-namespace warning, size gauge) was skipped for the first minute after the machine booted, because it compared <code>time.monotonic()</code> against 0. Common on fresh containers and CI runners.</li>
 <li><code>InMemoryStorage</code> stored and returned the caller's response object itself, so editing a response after a miss or a hit changed what later hits returned. It now stores a JSON copy (rejecting non-JSON values, as <code>RedisStorage</code> does) and gives each hit its own copy.</li>
 <li>Three Grafana dashboard panels never showed data: Embedding Latency queried a metric name the code doesn't emit, and Namespace Entry Counts / Total Cache Entries queried a gauge that didn't exist. The dashboard now uses <code>semantic_cache_embedding_latency_seconds</code>, and a new <code>semantic_cache_namespace_size</code> gauge is emitted. A test checks every dashboard query against the emitted metrics.</li>
