@@ -72,10 +72,24 @@ print(stats.namespace_sizes)  # entry counts per namespace
 | General chat assistant | 5–15% | High diversity, dynamic context |
 | Code generation | 3–10% | Exact problem statements vary, strict threshold |
 
+## What counts as "the same request"
+
+Only the **last user message** is compared by meaning. Everything else must match exactly: `model`, the system prompt, earlier turns, parameters like `temperature` or `tools`, and your `cache_context`. A follow-up like "tell me more" in one conversation never gets the answer from another.
+
+With the OpenAI SDK, pass the response type so hits come back as the same object a miss returns:
+
+```python
+from openai.types.chat import ChatCompletion
+
+create = cache.wrap(client.chat.completions.create, response_model=ChatCompletion)
+```
+
 ## Known limitations
 
+- Embeddings miss small but important differences: "Convert 10 miles to km" and "Convert 10 km to miles" score 0.99. Put the part that must match exactly into `cache_context`, and check your threshold with `benchmarks/pairs.py` ([details](docs/benchmarks.md#where-semantic-matching-goes-wrong)).
 - `stream=True` bypasses the cache entirely
 - Redis backend is not suitable for namespaces > 5,000 entries without partitioning
-- Sync callers using `RedisStorage` have no timeout protection (v0.1.0)
+- Sync callers using `RedisStorage` have no cache timeout; set `socket_timeout` on the sync Redis client
+- Concurrent identical misses each call the LLM (no request coalescing)
 
 [Full docs](https://recallm.dev) · [Contributing](CONTRIBUTING.md) · [MIT License](LICENSE)

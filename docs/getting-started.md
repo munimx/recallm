@@ -116,5 +116,5 @@ print(stats.namespace_sizes)  # entry counts per namespace
 |---|---|---|
 | Missing `cache_context` | `ValueError` on every call | Pass `cache_context={}` |
 | Unique value in `cache_context` | 0% hit rate | Only include context that affects the answer |
-| Switching embedding models without clearing | Wrong hits (silent) | Call `invalidate_namespace()` after model change |
+| Switching embedding models without clearing | Old entries are never hit but still use memory | Call `invalidate_namespace()` after a model change |
 | Using `stream=True` | Cache always bypassed | Use non-streaming for cacheable requests |

@@ -157,8 +157,9 @@ class ThreadSafeInMemoryStorage(InMemoryStorage):
 
     When to use which:
     - InMemoryStorage: single-threaded scripts, synchronous test suites.
-    - ThreadSafeInMemoryStorage: multi-threaded applications, async frameworks,
-      anything running more than one thread.
+    - ThreadSafeInMemoryStorage: anything that calls the cache from more than
+      one thread (threaded web servers, background workers). A single-threaded
+      asyncio app is fine with InMemoryStorage.
     """
 
     def __init__(self, max_entries_per_namespace: int | None = 10_000) -> None:
