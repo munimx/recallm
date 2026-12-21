@@ -4,7 +4,9 @@ All notable changes to Recallm will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [Unreleased]
+## [0.4.0] — 2026-12-21
+
+Upgrading from 0.3.x: the cache key changed again (prompt message fields and position, `extra_headers`, Pydantic `response_format` schemas), so existing entries stop matching. With Redis, call `invalidate_namespace()` or `clear()` after upgrading to free the space they use.
 
 ### Performance
 - Redis lookups read only the entries that can match (same namespace, embedding model and context) instead of every entry in the namespace: 255 ms → 2 ms per lookup with 5,000 entries across 500 contexts. Before, a lookup at that size exceeded the default 200 ms `cache_timeout_seconds`, so the async path bypassed the cache on every request.
