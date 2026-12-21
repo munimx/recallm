@@ -4,6 +4,14 @@
 
 Use `InMemoryStorage` for development, tests, and single-process single-thread deployments where you want zero dependencies and very low overhead. Do not use it for multi-threaded apps, multi-process workers, or any workload that needs persistence across restarts. It runs numpy-vectorized brute-force cosine search in memory and does no network I/O.
 
+Each namespace holds at most `max_entries_per_namespace` entries (default `10_000`); storing one more evicts the oldest. Pass `None` for no limit. Responses are stored as JSON copies, so the same values are accepted as with Redis and editing a returned response never changes the cache.
+
+```python
+from recallm import InMemoryStorage
+
+storage = InMemoryStorage(max_entries_per_namespace=50_000)
+```
+
 ## `ThreadSafeInMemoryStorage`
 
 `ThreadSafeInMemoryStorage` is an RLock-protected drop-in replacement for `InMemoryStorage`. Use it when multiple threads or concurrent async tasks share the same cache instance — for example in FastAPI, Starlette, or any other framework that dispatches requests on a thread pool or an event loop with concurrent coroutines.

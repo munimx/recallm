@@ -1,7 +1,7 @@
 # Recallm
 Semantic caching for LLMs. Ask once, recall forever.
 
-![PyPI](https://img.shields.io/pypi/v/recallm) ![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue) ![MIT License](https://img.shields.io/badge/license-MIT-green) ![CI](https://img.shields.io/github/actions/workflow/status/munimx/recallm/ci.yml?label=CI)
+![PyPI](https://img.shields.io/pypi/v/recallm) ![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue) ![MIT License](https://img.shields.io/badge/license-MIT-green) ![CI](https://img.shields.io/github/actions/workflow/status/munimx/recallm/test.yml?label=CI)
 
 Exact-match caching is useless for LLMs — two users asking the same question in slightly different words both pay the full API cost. Recallm uses sentence embeddings to find near-matches and return cached responses instantly. The result: lower API costs, reduced latency, and no changes to your existing LLM client code.
 
@@ -20,10 +20,6 @@ from recallm import SemanticCache, CacheConfig, InMemoryStorage
 ```
 
 ## Quickstart
-
-```bash
-pip install recallm
-```
 
 ```python
 from recallm import CacheConfig, InMemoryStorage, SemanticCache
@@ -61,9 +57,9 @@ print(stats.namespace_sizes)  # entry counts per namespace
 
 `stats()` returns a `CacheStats` dataclass and is intended for development and debugging. Use the Prometheus metrics for production observability.
 
-> **Deployment note:** `SemanticCache(...)` loads the embedding model synchronously.
-> In async frameworks (FastAPI, etc.), use `await cache.async_warmup()` during startup
-> instead of relying on the constructor — see [getting started](https://recallm.dev/getting-started/).
+## Expected hit rates
+
+Typical ranges; measure on your own traffic before counting on savings.
 
 | Use case | Expected hit rate | Why |
 |---|---|---|
@@ -92,9 +88,17 @@ from anthropic.types import Message
 create = cache.wrap(anthropic_client.messages.create, response_model=Message)
 ```
 
+## Going to production
+
+- **Model download:** the default embedder downloads `BAAI/bge-small-en-v1.5` (about 65 MB) on first use, and `SemanticCache(...)` loads it synchronously. In async apps, call `await cache.async_warmup()` at startup ([getting started](https://recallm.dev/getting-started/)).
+- **Storage:** `InMemoryStorage` keeps up to 10,000 entries per namespace (oldest evicted; `max_entries_per_namespace=`). Use `ThreadSafeInMemoryStorage` when several threads share the cache, and `RedisStorage` to share it across processes.
+- **Redis:** give each app its own `prefix=`, set `CacheConfig(default_ttl=...)` (entries never expire otherwise), and set `socket_timeout` on the sync client ([storage backends](https://recallm.dev/storage-backends/)).
+- **Logs and metrics:** Recallm is silent until you enable the `recallm` logger (`logging.basicConfig(level=logging.INFO)`). Prometheus metrics and a Grafana dashboard are described in [observability](https://recallm.dev/observability/).
+- **Bursts:** identical async requests in flight at the same time share one LLM call.
+
 ## Known limitations
 
-- Embeddings miss small but important differences: "Convert 10 miles to km" and "Convert 10 km to miles" score 0.99. Put the part that must match exactly into `cache_context`, and check your threshold with `benchmarks/pairs.py` ([details](https://recallm.dev/benchmarks/#where-semantic-matching-goes-wrong)).
+- Embeddings miss small but important differences: "Convert 10 miles to km" and "Convert 10 km to miles" score 0.99. Put the part that must match exactly into `cache_context`, and check your threshold with [`benchmarks/pairs.py`](https://github.com/munimx/recallm/blob/main/benchmarks/pairs.py) ([details](https://recallm.dev/benchmarks/#where-semantic-matching-goes-wrong)).
 - `stream=True` bypasses the cache entirely
 - Lookups score candidates in Python: keep any single context (same `cache_context`, system prompt, model, …) below a few thousand entries
 - Sync callers using `RedisStorage` have no cache timeout; set `socket_timeout` on the sync Redis client

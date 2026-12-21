@@ -8,7 +8,16 @@
 | `default_namespace` | `str` | `"default"` | Namespace used when `cache_namespace` is not passed |
 | `default_ttl` | `float \| None` | `None` | Time-to-live in seconds. None = no expiration |
 | `embedding_model` | `str` | `"BAAI/bge-small-en-v1.5"` | Embedding model identifier used for tagging cache entries. Must match the configured embedder's `model_id` |
-| `cache_timeout_seconds` | `float` | `0.2` | Timeout for cache operations (async path only). On timeout, a structlog `warning` (`cache.timeout_exceeded`) is emitted with `elapsed_ms`, `timeout_ms`, and `action=bypass` |
+| `cache_timeout_seconds` | `float` | `0.2` | Timeout for cache storage operations (async path only; embedding is not covered). On timeout, a structlog `warning` (`cache.timeout_exceeded`) is emitted with `elapsed_ms`, `timeout_ms`, and `action=bypass` |
+
+## `wrap()` reference
+
+`cache.wrap(fn, *, mode="auto", response_model=None)` returns a callable with the same arguments as `fn`, plus two cache-only keyword arguments: `cache_context` (required dict) and `cache_namespace` (optional str).
+
+| Argument | Default | Description |
+|---|---|---|
+| `mode` | `"auto"` | `"sync"` or `"async"`; `"auto"` detects coroutine functions |
+| `response_model` | `None` | Pydantic class (e.g. `openai.types.chat.ChatCompletion`, `anthropic.types.Message`) used to rebuild cached responses, so hits return the same type as misses. Without it, the type of the first miss is reused; hits before any miss (e.g. right after a restart) return dicts |
 
 ## Threshold profiles
 
