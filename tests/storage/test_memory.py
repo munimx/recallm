@@ -223,3 +223,25 @@ def test_thread_safe_storage_accepts_max_entries() -> None:
     storage.store(make_entry([1.0, 0.0]))
     storage.store(make_entry([0.0, 1.0]))
     assert storage.namespace_size("test") == 1
+
+
+def test_cached_response_is_isolated_from_callers() -> None:
+    storage = InMemoryStorage()
+    response = {"choices": [{"text": "original"}]}
+    storage.store(make_entry([1.0, 0.0], response=response))
+    response["choices"][0]["text"] = "mutated by the caller after the miss"
+
+    first = storage.search([1.0, 0.0], "test", "test-model", "abc123", 0.9)
+    assert first is not None and first.entry is not None
+    first.entry.response["choices"][0]["text"] = "mutated by a caller after a hit"
+
+    second = storage.search([1.0, 0.0], "test", "test-model", "abc123", 0.9)
+    assert second is not None and second.entry is not None
+    assert second.entry.response == {"choices": [{"text": "original"}]}
+
+
+def test_store_rejects_non_json_response_like_redis() -> None:
+    storage = InMemoryStorage()
+    with pytest.raises(TypeError):
+        storage.store(make_entry([1.0, 0.0], response={"lock": threading.Lock()}))
+    assert storage.namespace_size("test") == 0
