@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.5">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -31,10 +31,10 @@
       
     
     
-      <link rel="stylesheet" href="../assets/stylesheets/main.484c7ddc.min.css">
+      <link rel="stylesheet" href="../assets/stylesheets/main.57a0d79d.min.css">
       
         
-        <link rel="stylesheet" href="../assets/stylesheets/palette.ab4e12ef.min.css">
+        <link rel="stylesheet" href="../assets/stylesheets/palette.fb2fffe2.min.css">
       
       
 
@@ -49,7 +49,7 @@
     
       <link rel="stylesheet" href="../stylesheets/extra.css">
     
-    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -704,10 +704,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#running-with-a-real-embedder" class="md-nav__link">
+  <a href="#where-semantic-matching-goes-wrong" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Running with a real embedder
+        Where semantic matching goes wrong
       
     </span>
   </a>
@@ -847,10 +847,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#running-with-a-real-embedder" class="md-nav__link">
+  <a href="#where-semantic-matching-goes-wrong" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Running with a real embedder
+        Where semantic matching goes wrong
       
     </span>
   </a>
@@ -924,25 +924,60 @@
 </ul>
 <p>“Good” results are when actual hit rate lands inside or near the expected range for that workload. If a run is far below range, tune threshold and <code>cache_context</code>; if far above range, validate answer quality to ensure you did not over-loosen matching.</p>
 <h2 id="benchmark-limitations">Benchmark limitations</h2>
-<p>CI benchmarks use a deterministic fake embedder, so hit rates differ from real embedding models. Always run with a real embedder before drawing production conclusions about quality, latency, or expected savings.</p>
-<h2 id="running-with-a-real-embedder">Running with a real embedder</h2>
-<p>Swap in a real embedder when constructing <code>SemanticCache</code> in benchmark code:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">recallm</span><span class="w"> </span><span class="kn">import</span> <span class="n">CacheConfig</span><span class="p">,</span> <span class="n">SemanticCache</span>
-<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">llm_semantic_cache.embeddings</span><span class="w"> </span><span class="kn">import</span> <span class="n">FastEmbedEmbedder</span><span class="p">,</span> <span class="n">SentenceTransformerEmbedder</span>
-<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="kn">from</span><span class="w"> </span><span class="nn">llm_semantic_cache.storage.memory</span><span class="w"> </span><span class="kn">import</span> <span class="n">InMemoryStorage</span>
-<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a>
-<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="n">cache_fastembed</span> <span class="o">=</span> <span class="n">SemanticCache</span><span class="p">(</span>
-<a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a>    <span class="n">storage</span><span class="o">=</span><span class="n">InMemoryStorage</span><span class="p">(),</span>
-<a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a>    <span class="n">config</span><span class="o">=</span><span class="n">CacheConfig</span><span class="p">(</span><span class="n">threshold</span><span class="o">=</span><span class="s2">&quot;balanced&quot;</span><span class="p">),</span>
-<a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a>    <span class="n">embedder</span><span class="o">=</span><span class="n">FastEmbedEmbedder</span><span class="p">(</span><span class="s2">&quot;BAAI/bge-small-en-v1.5&quot;</span><span class="p">),</span>
-<a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a><span class="p">)</span>
-<a id="__codelineno-1-10" name="__codelineno-1-10" href="#__codelineno-1-10"></a>
-<a id="__codelineno-1-11" name="__codelineno-1-11" href="#__codelineno-1-11"></a><span class="n">cache_torch</span> <span class="o">=</span> <span class="n">SemanticCache</span><span class="p">(</span>
-<a id="__codelineno-1-12" name="__codelineno-1-12" href="#__codelineno-1-12"></a>    <span class="n">storage</span><span class="o">=</span><span class="n">InMemoryStorage</span><span class="p">(),</span>
-<a id="__codelineno-1-13" name="__codelineno-1-13" href="#__codelineno-1-13"></a>    <span class="n">config</span><span class="o">=</span><span class="n">CacheConfig</span><span class="p">(</span><span class="n">threshold</span><span class="o">=</span><span class="s2">&quot;balanced&quot;</span><span class="p">),</span>
-<a id="__codelineno-1-14" name="__codelineno-1-14" href="#__codelineno-1-14"></a>    <span class="n">embedder</span><span class="o">=</span><span class="n">SentenceTransformerEmbedder</span><span class="p">(</span><span class="s2">&quot;BAAI/bge-small-en-v1.5&quot;</span><span class="p">),</span>
-<a id="__codelineno-1-15" name="__codelineno-1-15" href="#__codelineno-1-15"></a><span class="p">)</span>
+<p>The hit-rate benchmark uses the real default embedder, but its prompts come from small synthetic pools that repeat a lot, so the measured rates (about 90%) are far above what real traffic gives. Use it to check the mechanics, not to forecast savings. Hit rate also says nothing about whether a hit was <em>correct</em>. For that, see the next section.</p>
+<h2 id="where-semantic-matching-goes-wrong">Where semantic matching goes wrong</h2>
+<p><code>benchmarks/pairs.py</code> scores pairs of prompts that mean the same thing (SAME) and lookalike prompts that need different answers (DIFF), with the default <code>BAAI/bge-small-en-v1.5</code>:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="nv">PYTHONPATH</span><span class="o">=</span>src<span class="w"> </span>python<span class="w"> </span>-m<span class="w"> </span>benchmarks.pairs<span class="w"> </span><span class="m">0</span>.92
 </code></pre></div>
+<table>
+<thead>
+<tr>
+<th>Pair</th>
+<th>Cosine</th>
+<th>Wrong hit at</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>"Convert 10 miles to km" / "Convert 10 km to miles"</td>
+<td>0.990</td>
+<td>strict, balanced, loose</td>
+</tr>
+<tr>
+<td>"Write a Python function to reverse a string" / "… a list"</td>
+<td>0.920</td>
+<td>balanced (borderline), loose</td>
+</tr>
+<tr>
+<td>"Weather in Paris today?" / "… tomorrow?"</td>
+<td>0.919</td>
+<td>loose</td>
+</tr>
+<tr>
+<td>"Translate 'hello' to French" / "… to Spanish"</td>
+<td>0.899</td>
+<td>loose</td>
+</tr>
+<tr>
+<td>"Ibuprofen with alcohol?" / "… with coffee?"</td>
+<td>0.838</td>
+<td>–</td>
+</tr>
+<tr>
+<td>"Capital of France?" / "Capital of Germany?"</td>
+<td>0.795</td>
+<td>–</td>
+</tr>
+</tbody>
+</table>
+<p>Meanwhile some true paraphrases score low: "What are your business hours?" / "When are you open?" is only 0.765.</p>
+<p>What this means in practice:</p>
+<ul>
+<li>Swapped word order, a single changed word, and units or numbers are where embeddings fail. No threshold fixes "10 miles to km" vs "10 km to miles".</li>
+<li><code>loose</code> (0.85) gives wrong answers on ordinary prompts. Use it only where a near-miss answer is harmless (an FAQ bot whose answers overlap).</li>
+<li>For prompts where small words change the answer (code, conversions, translation, dates), use <code>strict</code>, or move the varying part into <code>cache_context</code> so it must match exactly (e.g. <code>cache_context={"target_language": "es"}</code>).</li>
+<li>Add pairs from your own traffic to <code>benchmarks/pairs.py</code> before picking a threshold.</li>
+</ul>
 
 
 
@@ -998,10 +1033,10 @@
     
       
       
-      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.tabs", "navigation.sections", "navigation.top", "search.highlight", "content.code.copy"], "search": "../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.tabs", "navigation.sections", "navigation.top", "search.highlight", "content.code.copy"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
     
     
-      <script src="../assets/javascripts/bundle.79ae519e.min.js"></script>
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
       
         <script src="../javascripts/extra.js"></script>
       
