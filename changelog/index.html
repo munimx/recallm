@@ -724,6 +724,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#added" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Added
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#fixed" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -774,7 +785,7 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#added" class="md-nav__link">
+  <a href="#added_1" class="md-nav__link">
     <span class="md-ellipsis">
       
         Added
@@ -824,7 +835,7 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#added_1" class="md-nav__link">
+  <a href="#added_2" class="md-nav__link">
     <span class="md-ellipsis">
       
         Added
@@ -863,7 +874,7 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#added_2" class="md-nav__link">
+  <a href="#added_3" class="md-nav__link">
     <span class="md-ellipsis">
       
         Added
@@ -925,6 +936,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#added" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Added
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#fixed" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -975,7 +997,7 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#added" class="md-nav__link">
+  <a href="#added_1" class="md-nav__link">
     <span class="md-ellipsis">
       
         Added
@@ -1025,7 +1047,7 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#added_1" class="md-nav__link">
+  <a href="#added_2" class="md-nav__link">
     <span class="md-ellipsis">
       
         Added
@@ -1064,7 +1086,7 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#added_2" class="md-nav__link">
+  <a href="#added_3" class="md-nav__link">
     <span class="md-ellipsis">
       
         Added
@@ -1103,8 +1125,15 @@
 <p>All notable changes to Recallm will be documented in this file.</p>
 <p>The format is based on <a href="https://keepachangelog.com/en/1.1.0/">Keep a Changelog</a>.</p>
 <h2 id="unreleased">[Unreleased]</h2>
+<h3 id="added">Added</h3>
+<ul>
+<li>The Redis backend is now tested against a real Redis server in CI (<code>tests/storage/test_redis_live.py</code>, enabled by <code>RECALLM_REDIS_URL</code>).</li>
+<li>Concurrent identical async requests are coalesced: while one is in flight, identical requests on the same event loop wait for its result instead of each calling the LLM. If that call fails, the waiting requests make their own call instead of receiving its error. Each caller gets its own copy of the response.</li>
+</ul>
 <h3 id="fixed">Fixed</h3>
 <ul>
+<li>The once-a-minute namespace size check (large-namespace warning, size gauge) was skipped for the first minute after the machine booted, because it compared <code>time.monotonic()</code> against 0. Common on fresh containers and CI runners.</li>
+<li><code>InMemoryStorage</code> stored and returned the caller's response object itself, so editing a response after a miss or a hit changed what later hits returned. It now stores a JSON copy (rejecting non-JSON values, as <code>RedisStorage</code> does) and gives each hit its own copy.</li>
 <li>Three Grafana dashboard panels never showed data: Embedding Latency queried a metric name the code doesn't emit, and Namespace Entry Counts / Total Cache Entries queried a gauge that didn't exist. The dashboard now uses <code>semantic_cache_embedding_latency_seconds</code>, and a new <code>semantic_cache_namespace_size</code> gauge is emitted. A test checks every dashboard query against the emitted metrics.</li>
 </ul>
 <h3 id="changed">Changed</h3>
@@ -1122,7 +1151,7 @@
 <li><code>CacheConfig(threshold=1)</code> was rejected as an unknown profile.</li>
 <li>A multimodal last user message now bypasses the cache cleanly instead of logging an error.</li>
 </ul>
-<h3 id="added">Added</h3>
+<h3 id="added_1">Added</h3>
 <ul>
 <li><code>RedisStorage(prefix=...)</code>, so apps sharing one Redis don't share keys or wipe each other on <code>clear()</code>.</li>
 <li><code>InMemoryStorage(max_entries_per_namespace=10_000)</code>: evicts the oldest entry when full (also on <code>ThreadSafeInMemoryStorage</code>).</li>
@@ -1141,7 +1170,7 @@
 <li>Unused internal modules and helpers: <code>models.ChatCompletionRequest</code>, <code>ChatCompletionResponse</code>, <code>Choice</code>, <code>UsageInfo</code>, <code>similarity.cosine_similarity</code>, <code>metrics.configure_logging</code>.</li>
 </ul>
 <h2 id="020-2026-03-10">[0.2.0] — 2026-03-10</h2>
-<h3 id="added_1">Added</h3>
+<h3 id="added_2">Added</h3>
 <ul>
 <li><code>SemanticCache.stats()</code> returns a <code>CacheStats</code> dataclass with <code>hits</code>, <code>misses</code>, <code>hit_rate</code>, <code>avg_similarity</code>, and <code>namespace_sizes</code> for development-time visibility into cache behaviour</li>
 <li><code>ThreadSafeInMemoryStorage</code> — RLock-protected drop-in replacement for <code>InMemoryStorage</code>, safe for multi-threaded and async-framework use</li>
@@ -1154,7 +1183,7 @@
 <li>Cache timeout now emits a structlog <code>warning</code> (<code>cache.timeout_exceeded</code>) with <code>elapsed_ms</code>, <code>timeout_ms</code>, and <code>action=bypass</code> instead of a silent error</li>
 </ul>
 <h2 id="010-2026-03-06">[0.1.0] — 2026-03-06</h2>
-<h3 id="added_2">Added</h3>
+<h3 id="added_3">Added</h3>
 <ul>
 <li><code>SemanticCache.wrap()</code> with sync and async support</li>
 <li><code>InMemoryStorage</code> — zero-dependency in-process backend</li>
