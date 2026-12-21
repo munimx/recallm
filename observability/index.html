@@ -886,10 +886,16 @@
 <td>Failed cache ops</td>
 </tr>
 <tr>
-<td><code>semantic_cache_embedding_duration_seconds</code></td>
+<td><code>semantic_cache_embedding_latency_seconds</code></td>
 <td>Histogram</td>
 <td>—</td>
 <td>Embedding latency</td>
+</tr>
+<tr>
+<td><code>semantic_cache_namespace_size</code></td>
+<td>Gauge</td>
+<td><code>namespace</code></td>
+<td>Entries per namespace, sampled at most once a minute per process</td>
 </tr>
 <tr>
 <td><code>semantic_cache_similarity_score</code></td>
