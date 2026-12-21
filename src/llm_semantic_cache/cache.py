@@ -513,8 +513,9 @@ class SemanticCache:
                 timeout=self._config.cache_timeout_seconds,
             )
             now = time.monotonic()
-            last = self._last_size_check.get(namespace, 0.0)
-            if now - last > 60.0:
+            last = self._last_size_check.get(namespace)
+            # None: first store; monotonic() can be < 60 right after boot.
+            if last is None or now - last > 60.0:
                 self._last_size_check[namespace] = now
                 size = await self._storage.anamespace_size(namespace)
                 record_namespace_size(namespace, size)
@@ -548,8 +549,9 @@ class SemanticCache:
             )
             self._storage.store(entry)
             now = time.monotonic()
-            last = self._last_size_check.get(namespace, 0.0)
-            if now - last > 60.0:
+            last = self._last_size_check.get(namespace)
+            # None: first store; monotonic() can be < 60 right after boot.
+            if last is None or now - last > 60.0:
                 self._last_size_check[namespace] = now
                 size = self._storage.namespace_size(namespace)
                 record_namespace_size(namespace, size)

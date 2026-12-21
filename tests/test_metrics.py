@@ -91,3 +91,18 @@ def test_namespace_size_gauge_set_on_store(fake_embedder) -> None:
     )
     value = REGISTRY.get_sample_value("semantic_cache_namespace_size", {"namespace": "gauge-ns"})
     assert value == 1
+
+
+def test_namespace_size_checked_right_after_boot(fake_embedder, monkeypatch) -> None:
+    import time
+
+    from prometheus_client import REGISTRY
+
+    from llm_semantic_cache import CacheConfig, InMemoryStorage, SemanticCache
+
+    monkeypatch.setattr(time, "monotonic", lambda: 5.0)  # machine booted 5s ago
+    cache = SemanticCache(InMemoryStorage(), CacheConfig(), embedder=fake_embedder)
+    cache.wrap(lambda **_: {"ok": 1}, mode="sync")(
+        messages=[{"role": "user", "content": "q"}], cache_context={}, cache_namespace="boot-ns"
+    )
+    assert REGISTRY.get_sample_value("semantic_cache_namespace_size", {"namespace": "boot-ns"}) == 1
