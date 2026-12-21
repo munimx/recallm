@@ -6,7 +6,7 @@ import time as _time
 from collections.abc import Generator
 
 try:
-    from prometheus_client import Counter, Histogram
+    from prometheus_client import Counter, Gauge, Histogram
 
     _CACHE_HITS = Counter(
         "semantic_cache_hits_total",
@@ -37,6 +37,11 @@ try:
         "semantic_cache_similarity_score",
         "Distribution of cosine similarity scores for cache lookups",
         buckets=[0.5, 0.7, 0.8, 0.85, 0.9, 0.92, 0.95, 0.97, 0.99, 1.0],
+    )
+    _NAMESPACE_SIZE = Gauge(
+        "semantic_cache_namespace_size",
+        "Entries in a namespace, sampled at most once a minute",
+        ["namespace"],
     )
     _PROMETHEUS_AVAILABLE = True
 except ImportError:
@@ -71,6 +76,12 @@ def record_similarity_score(score: float) -> None:
     """Observe a cosine similarity score in the histogram."""
     if _PROMETHEUS_AVAILABLE:
         _SIMILARITY_SCORES.observe(score)
+
+
+def record_namespace_size(namespace: str, size: int) -> None:
+    """Set the namespace size gauge."""
+    if _PROMETHEUS_AVAILABLE:
+        _NAMESPACE_SIZE.labels(namespace=namespace).set(size)
 
 
 @contextlib.contextmanager

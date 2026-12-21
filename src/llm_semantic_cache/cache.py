@@ -21,6 +21,7 @@ from llm_semantic_cache.metrics import (
     record_cache_error,
     record_hit,
     record_miss,
+    record_namespace_size,
     record_similarity_score,
     record_stream_bypass,
 )
@@ -466,6 +467,7 @@ class SemanticCache:
             if now - last > 60.0:
                 self._last_size_check[namespace] = now
                 size = await self._storage.anamespace_size(namespace)
+                record_namespace_size(namespace, size)
                 if size > LARGE_NAMESPACE_THRESHOLD:
                     log.warning(
                         "cache.namespace_large",
@@ -500,6 +502,7 @@ class SemanticCache:
             if now - last > 60.0:
                 self._last_size_check[namespace] = now
                 size = self._storage.namespace_size(namespace)
+                record_namespace_size(namespace, size)
                 if size > LARGE_NAMESPACE_THRESHOLD:
                     log.warning(
                         "cache.namespace_large",

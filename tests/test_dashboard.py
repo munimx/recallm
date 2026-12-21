@@ -50,3 +50,20 @@ def test_similarity_histogram_uses_increase(dashboard: dict) -> None:
     sim_panel = next(p for p in panels if p["title"] == "Similarity Score Distribution")
     expr = sim_panel["targets"][0]["expr"]
     assert expr.startswith("increase("), f"Similarity histogram should use increase(), got: {expr}"
+
+
+def test_every_dashboard_metric_is_emitted(dashboard: dict) -> None:
+    import re
+
+    from prometheus_client import REGISTRY
+
+    import llm_semantic_cache.metrics  # noqa: F401  (registers the metrics)
+
+    emitted = {m.name for m in REGISTRY.collect()}
+    queried = {
+        re.sub(r"_(total|bucket|sum|count)$", "", name)
+        for panel in _get_all_panels(dashboard)
+        for target in panel.get("targets", [])
+        for name in re.findall(r"semantic_cache_\w+", target.get("expr", ""))
+    }
+    assert queried - emitted == set()
