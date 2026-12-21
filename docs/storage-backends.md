@@ -43,6 +43,12 @@ sync_client = redis.Redis(host="localhost", port=6379, decode_responses=False)
 storage = RedisStorage(client=async_client, sync_client=sync_client)
 ```
 
+Production settings worth setting on day one:
+
+- **`prefix`**: every key starts with `llmsc:` by default. If several apps or environments share one Redis, give each its own, e.g. `RedisStorage(client, prefix="myapp:prod:")`, so `clear()` only deletes its own keys.
+- **A TTL**: entries never expire unless you set `CacheConfig(default_ttl=...)`, so the cache grows forever. Set a TTL, or a Redis `maxmemory` with an eviction policy such as `allkeys-lru`.
+- **`socket_timeout`** on the sync client: the sync path has no cache timeout of its own, so `redis.Redis(..., socket_timeout=0.2)` is what stops a slow Redis from blocking your request.
+
 RedisStorage performs client-side cosine similarity: it fetches candidate vectors from Redis and scores them in Python, so lookup remains correct but gets slower as namespace size grows. At more than about 5,000 entries in one namespace, latency increases significantly; partition by namespace (tenant, corpus, time window, session) to keep each candidate set smaller. Tombstone cleanup is lazy: missing or expired entry IDs are pruned during searches, so `namespace_size()` can temporarily overcount. Cache hits also cost two round trips: one for candidate metadata scanning and one to fetch the winning entry payload.
 
 ## Implementing a custom backend

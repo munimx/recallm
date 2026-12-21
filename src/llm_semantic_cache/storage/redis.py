@@ -9,8 +9,6 @@ import numpy as np
 
 from llm_semantic_cache.storage.base import CacheEntry, SearchResult, StorageBackend
 
-_ENTRY_PREFIX = "llmsc:entry:"
-_NS_INDEX_PREFIX = "llmsc:ns:"
 _FILTER_FIELDS = (
     "id",
     "embedding",
@@ -21,14 +19,6 @@ _FILTER_FIELDS = (
     "prompt_text",
     "namespace",
 )
-
-
-def _entry_key(entry_id: str) -> str:
-    return f"{_ENTRY_PREFIX}{entry_id}"
-
-
-def _ns_index_key(namespace: str) -> str:
-    return f"{_NS_INDEX_PREFIX}{namespace}"
 
 
 class RedisStorage(StorageBackend):
@@ -47,7 +37,7 @@ class RedisStorage(StorageBackend):
     the async a*() methods in production with SemanticCache.cache_timeout_seconds.
     """
 
-    def __init__(self, client: Any, sync_client: Any = None) -> None:
+    def __init__(self, client: Any, sync_client: Any = None, prefix: str = "llmsc:") -> None:
         """Initialize with async (redis.asyncio) and optional sync (redis.Redis) clients.
 
         Args:
@@ -56,9 +46,20 @@ class RedisStorage(StorageBackend):
                 If None, sync methods (store, search, invalidate_namespace, clear,
                 namespace_size) will raise RuntimeError. Use the async a*() methods
                 in async frameworks (FastAPI, Starlette) instead.
+            prefix: Prefix for every key this backend writes. Give each app or
+                environment sharing one Redis its own prefix (e.g. "myapp:prod:")
+                so that clear() only deletes its own keys. A prefix must not be
+                the start of another app's prefix.
         """
         self._client = client
         self._sync_client = sync_client
+        self._prefix = prefix
+
+    def _entry_key(self, entry_id: str) -> str:
+        return f"{self._prefix}entry:{entry_id}"
+
+    def _ns_index_key(self, namespace: str) -> str:
+        return f"{self._prefix}ns:{namespace}"
 
     def _require_sync_client(self) -> Any:
         """Return sync client or raise RuntimeError."""
@@ -72,11 +73,11 @@ class RedisStorage(StorageBackend):
 
     def store(self, entry: CacheEntry) -> None:
         sync_client = self._require_sync_client()
-        key = _entry_key(entry.id)
+        key = self._entry_key(entry.id)
         payload = _serialize_entry(entry)
         pipe = sync_client.pipeline()
         pipe.hset(key, mapping=payload)
-        pipe.sadd(_ns_index_key(entry.namespace), entry.id)
+        pipe.sadd(self._ns_index_key(entry.namespace), entry.id)
         if entry.ttl is not None:
             pipe.pexpire(key, max(1, int(entry.ttl * 1000)))
         pipe.execute()
@@ -90,7 +91,7 @@ class RedisStorage(StorageBackend):
         threshold: float,
     ) -> SearchResult | None:
         sync_client = self._require_sync_client()
-        ns_key = _ns_index_key(namespace)
+        ns_key = self._ns_index_key(namespace)
         entry_ids = sync_client.smembers(ns_key)
         if not entry_ids:
             return None
@@ -100,7 +101,7 @@ class RedisStorage(StorageBackend):
         ]
         pipe = sync_client.pipeline()
         for entry_id in decoded_ids:
-            pipe.hmget(_entry_key(entry_id), *_FILTER_FIELDS)
+            pipe.hmget(self._entry_key(entry_id), *_FILTER_FIELDS)
         results = pipe.execute()
 
         candidate_ids, candidate_embeddings, dead_ids = _filter_candidates(
@@ -116,7 +117,7 @@ class RedisStorage(StorageBackend):
             return SearchResult(entry=None, best_score=best_score)
 
         winner_id = candidate_ids[best_idx]
-        winner_data = sync_client.hgetall(_entry_key(winner_id))
+        winner_data = sync_client.hgetall(self._entry_key(winner_id))
         if not winner_data:
             sync_client.srem(ns_key, winner_id)
             return SearchResult(entry=None, best_score=best_score)
@@ -124,13 +125,13 @@ class RedisStorage(StorageBackend):
 
     def invalidate_namespace(self, namespace: str) -> int:
         sync_client = self._require_sync_client()
-        ns_key = _ns_index_key(namespace)
+        ns_key = self._ns_index_key(namespace)
         entry_ids = sync_client.smembers(ns_key)
         if not entry_ids:
             return 0
 
         entry_keys = [
-            _entry_key(eid.decode() if isinstance(eid, bytes) else eid) for eid in entry_ids
+            self._entry_key(eid.decode() if isinstance(eid, bytes) else eid) for eid in entry_ids
         ]
         pipe = sync_client.pipeline()
         for key in entry_keys:
@@ -140,27 +141,27 @@ class RedisStorage(StorageBackend):
         return len(entry_ids)
 
     def clear(self) -> None:
-        """Delete all llmsc:* keys using SCAN to avoid blocking Redis.
+        """Delete all keys under this backend's prefix using SCAN to avoid blocking Redis.
 
         Uses scan_iter() to avoid blocking the Redis event loop, which KEYS
         would do for large keyspaces.
         """
         sync_client = self._require_sync_client()
-        keys = list(sync_client.scan_iter(match="llmsc:*", count=100))
+        keys = list(sync_client.scan_iter(match=f"{self._prefix}*", count=100))
         if keys:
             sync_client.delete(*keys)
 
     def namespace_size(self, namespace: str) -> int:
         sync_client = self._require_sync_client()
-        return cast(int, sync_client.scard(_ns_index_key(namespace)))
+        return cast(int, sync_client.scard(self._ns_index_key(namespace)))
 
     async def astore(self, entry: CacheEntry) -> None:
         """Store a cache entry in Redis."""
-        key = _entry_key(entry.id)
+        key = self._entry_key(entry.id)
         payload = _serialize_entry(entry)
         pipe = self._client.pipeline()
         pipe.hset(key, mapping=payload)
-        pipe.sadd(_ns_index_key(entry.namespace), entry.id)
+        pipe.sadd(self._ns_index_key(entry.namespace), entry.id)
         if entry.ttl is not None:
             pipe.pexpire(key, max(1, int(entry.ttl * 1000)))
         await pipe.execute()
@@ -174,7 +175,7 @@ class RedisStorage(StorageBackend):
         threshold: float,
     ) -> SearchResult | None:
         """Search for best matching entry in Redis with lazy tombstone cleanup."""
-        ns_key = _ns_index_key(namespace)
+        ns_key = self._ns_index_key(namespace)
         entry_ids = await self._client.smembers(ns_key)
         if not entry_ids:
             return None
@@ -184,7 +185,7 @@ class RedisStorage(StorageBackend):
         ]
         pipe = self._client.pipeline()
         for entry_id in decoded_ids:
-            pipe.hmget(_entry_key(entry_id), *_FILTER_FIELDS)
+            pipe.hmget(self._entry_key(entry_id), *_FILTER_FIELDS)
         results = await pipe.execute()
 
         candidate_ids, candidate_embeddings, dead_ids = _filter_candidates(
@@ -200,7 +201,7 @@ class RedisStorage(StorageBackend):
             return SearchResult(entry=None, best_score=best_score)
 
         winner_id = candidate_ids[best_idx]
-        winner_data = await self._client.hgetall(_entry_key(winner_id))
+        winner_data = await self._client.hgetall(self._entry_key(winner_id))
         if not winner_data:
             await self._client.srem(ns_key, winner_id)
             return SearchResult(entry=None, best_score=best_score)
@@ -208,13 +209,13 @@ class RedisStorage(StorageBackend):
 
     async def ainvalidate_namespace(self, namespace: str) -> int:
         """Delete all entries in a namespace atomically via pipeline."""
-        ns_key = _ns_index_key(namespace)
+        ns_key = self._ns_index_key(namespace)
         entry_ids = await self._client.smembers(ns_key)
         if not entry_ids:
             return 0
 
         entry_keys = [
-            _entry_key(eid.decode() if isinstance(eid, bytes) else eid)
+            self._entry_key(eid.decode() if isinstance(eid, bytes) else eid)
             for eid in entry_ids
         ]
 
@@ -227,14 +228,14 @@ class RedisStorage(StorageBackend):
         return len(entry_ids)
 
     async def aclear(self) -> None:
-        """Delete all llmsc:* keys using SCAN to avoid blocking Redis.
+        """Delete all keys under this backend's prefix using SCAN to avoid blocking Redis.
 
         Uses SCAN iteration to avoid blocking the Redis event loop, which
         KEYS would do for large keyspaces.
         """
         cursor = 0
         while True:
-            cursor, keys = await self._client.scan(cursor, match="llmsc:*", count=100)
+            cursor, keys = await self._client.scan(cursor, match=f"{self._prefix}*", count=100)
             if keys:
                 await self._client.delete(*keys)
             if cursor == 0:
@@ -242,7 +243,7 @@ class RedisStorage(StorageBackend):
 
     async def anamespace_size(self, namespace: str) -> int:
         """Return the number of (potentially live) entries in a namespace."""
-        return cast(int, await self._client.scard(_ns_index_key(namespace)))
+        return cast(int, await self._client.scard(self._ns_index_key(namespace)))
 
 
 def _serialize_entry(entry: CacheEntry) -> dict[str, str]:
