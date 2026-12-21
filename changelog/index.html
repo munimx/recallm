@@ -1127,6 +1127,7 @@
 <h2 id="unreleased">[Unreleased]</h2>
 <h3 id="added">Added</h3>
 <ul>
+<li>User messages sent as OpenAI content parts (<code>[{"type": "text", "text": ...}]</code>) are now cached when every part is text; they share entries with the same plain-string prompt. Messages with image, audio or file parts still bypass the cache.</li>
 <li>The Redis backend is now tested against a real Redis server in CI (<code>tests/storage/test_redis_live.py</code>, enabled by <code>RECALLM_REDIS_URL</code>).</li>
 <li>Concurrent identical async requests are coalesced: while one is in flight, identical requests on the same event loop wait for its result instead of each calling the LLM. If that call fails, the waiting requests make their own call instead of receiving its error. Each caller gets its own copy of the response.</li>
 </ul>
