@@ -30,7 +30,7 @@ cached(
 
 ## Understanding `cache_context`
 
-`cache_context` is required because semantically similar prompts can still need different answers based on hidden state like user, document, or session; if you omit it, you risk incorrect hits. Treat it as part of correctness, not an optional optimization knob.
+The request itself is already part of the key: `model`, the system prompt, earlier turns and parameters like `temperature` or `tools` must match exactly for a hit, and only the last user message is compared by meaning. `cache_context` covers what the request does *not* show. It is required because semantically similar prompts can still need different answers based on hidden state like user, document, or session; if you omit it, you risk incorrect hits. Treat it as part of correctness, not an optional optimization knob.
 
 ```python
 # Good: context that affects the answer

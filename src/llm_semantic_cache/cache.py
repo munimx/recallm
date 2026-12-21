@@ -13,7 +13,7 @@ from typing import Any, Literal
 import structlog
 
 from llm_semantic_cache.config import LARGE_NAMESPACE_THRESHOLD, CacheConfig
-from llm_semantic_cache.context import hash_context
+from llm_semantic_cache.context import hash_request
 from llm_semantic_cache.embeddings import Embedder, FastEmbedEmbedder
 from llm_semantic_cache.metrics import (
     measure_embedding_latency,
@@ -23,7 +23,7 @@ from llm_semantic_cache.metrics import (
     record_similarity_score,
     record_stream_bypass,
 )
-from llm_semantic_cache.prompt import extract_prompt_text
+from llm_semantic_cache.prompt import split_prompt
 from llm_semantic_cache.storage.base import CacheEntry, StorageBackend
 
 log = structlog.get_logger(__name__)
@@ -200,15 +200,16 @@ class SemanticCache:
             return await fn(*args, **kwargs)
 
         try:
-            prompt_text = self._extract_prompt(kwargs.get("messages", []))
-            if prompt_text is None:
+            split = self._extract_prompt(kwargs.get("messages", []))
+            if split is None:
                 log.info(
                     "cache.no_user_message_bypass",
                     namespace=namespace,
                     embedding_model=self._embedder.model_id,
                 )
                 return await fn(*args, **kwargs)
-            context_hash = hash_context(cache_context)
+            prompt_text, other_messages = split
+            context_hash = hash_request(cache_context, other_messages, args, kwargs)
         except Exception as exc:
             record_cache_error("lookup")
             log.error("cache.lookup_params_failed", error=str(exc), namespace=namespace)
@@ -272,15 +273,16 @@ class SemanticCache:
             return fn(*args, **kwargs)
 
         try:
-            prompt_text = self._extract_prompt(kwargs.get("messages", []))
-            if prompt_text is None:
+            split = self._extract_prompt(kwargs.get("messages", []))
+            if split is None:
                 log.info(
                     "cache.no_user_message_bypass",
                     namespace=namespace,
                     embedding_model=self._embedder.model_id,
                 )
                 return fn(*args, **kwargs)
-            context_hash = hash_context(cache_context)
+            prompt_text, other_messages = split
+            context_hash = hash_request(cache_context, other_messages, args, kwargs)
         except Exception as exc:
             record_cache_error("lookup")
             log.error("cache.lookup_params_failed", error=str(exc), namespace=namespace)
@@ -470,11 +472,11 @@ class SemanticCache:
             record_cache_error("store")
             log.error("cache.store_failed", error=str(exc))
 
-    def _extract_prompt(self, messages: Any) -> str | None:
-        """Extract prompt text from OpenAI-style messages (Pydantic or dict)."""
+    def _extract_prompt(self, messages: Any) -> tuple[str, list[Any]] | None:
+        """Split OpenAI-style messages (Pydantic or dict) into prompt and the rest."""
         if not isinstance(messages, list):
             return None
-        return extract_prompt_text(messages)
+        return split_prompt(messages)
 
     def _build_entry(
         self,

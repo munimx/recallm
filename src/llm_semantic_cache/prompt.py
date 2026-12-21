@@ -1,33 +1,42 @@
-"""extract_prompt_text — canonical prompt extraction from chat messages."""
+"""Prompt extraction from chat messages."""
 from __future__ import annotations
+
+from typing import Any
 
 from llm_semantic_cache.models import ChatMessage
 
 
-def extract_prompt_text(messages: list[ChatMessage] | list[dict[str, str]]) -> str | None:
-    """Extract the canonical prompt text from a list of chat messages.
+def split_prompt(messages: list[Any]) -> tuple[str, list[Any]] | None:
+    """Split messages into the prompt to embed and everything else.
 
-    Accepts either a list of ChatMessage objects or a list of dicts with
-    'role' and 'content' keys (raw OpenAI API format).
+    The prompt is the last non-empty message with role='user'. The rest
+    (system prompts, earlier turns, trailing messages) is returned so it can
+    be hashed into the cache key: two requests only share a cache entry when
+    all of it matches exactly.
 
-    Returns the content of the last non-empty message with role='user'.
-    Iterates in reverse so long conversation histories pay minimal cost.
-
-    System prompts and assistant messages are intentionally excluded from
-    the embedding. They are part of the context (passed via cache_context),
-    not the prompt.
+    Returns None when there is no usable text prompt, including when the last
+    user message has non-text (multimodal) content.
     """
-    if not messages:
-        return None
-    for m in reversed(messages):
+    for i in range(len(messages) - 1, -1, -1):
+        m = messages[i]
+        role: Any
+        content: Any
         if isinstance(m, ChatMessage):
-            role = m.role
-            content = m.content or ""
+            role, content = m.role, m.content
         elif isinstance(m, dict):
-            role = m.get("role", "")
-            content = m.get("content") or ""
+            role, content = m.get("role", ""), m.get("content")
         else:
             continue
-        if role == "user" and content.strip():
-            return content.strip()
+        if role != "user":
+            continue
+        if content is not None and not isinstance(content, str):
+            return None
+        if content and content.strip():
+            return content.strip(), messages[:i] + messages[i + 1 :]
     return None
+
+
+def extract_prompt_text(messages: list[ChatMessage] | list[dict[str, str]]) -> str | None:
+    """Return the text of the last non-empty user message, or None."""
+    split = split_prompt(list(messages or []))
+    return split[0] if split else None
