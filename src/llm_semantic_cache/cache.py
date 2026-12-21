@@ -249,11 +249,16 @@ class SemanticCache:
         if leader is not None:
             result = await asyncio.shield(leader)
             if result is not _LEADER_FAILED:
-                self._hits += 1
-                record_hit(namespace)
-                log.info("cache.coalesced", namespace=namespace)
-                return copy.deepcopy(result)
-            # The leader's call failed: make our own instead of sharing its error.
+                try:
+                    own_copy = copy.deepcopy(result)
+                except Exception:
+                    own_copy = _LEADER_FAILED
+                if own_copy is not _LEADER_FAILED:
+                    self._hits += 1
+                    record_hit(namespace)
+                    log.info("cache.coalesced", namespace=namespace)
+                    return own_copy
+            # The leader failed (or its response can't be copied): make our own call.
             return await self._async_lookup_or_call(
                 fn, model_ref, args, kwargs, prompt_text, namespace, context_hash
             )

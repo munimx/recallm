@@ -76,3 +76,23 @@ async def test_followers_call_llm_themselves_when_leader_fails(fake_embedder: An
     # Which caller leads depends on scheduling: exactly one sees the error.
     assert sum(isinstance(r, RuntimeError) for r in results) == 1
     assert sum(isinstance(r, dict) for r in results) == 2
+
+
+@pytest.mark.asyncio
+async def test_uncopyable_response_falls_back_to_own_call(fake_embedder: Any) -> None:
+    import threading
+
+    calls = 0
+
+    async def create(**_: Any) -> dict[str, Any]:
+        nonlocal calls
+        calls += 1
+        await asyncio.sleep(0.05)
+        return {"lock": threading.Lock()}  # deepcopy raises TypeError
+
+    wrapped = make(fake_embedder).wrap(create)
+    results = await asyncio.gather(
+        *(wrapped(messages=MESSAGES, cache_context={}) for _ in range(3))
+    )
+    assert all("lock" in r for r in results)
+    assert calls == 3
