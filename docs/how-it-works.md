@@ -6,7 +6,7 @@
 2. Compute `context_hash`: SHA-256 over `cache_context`, every other message (system prompt, earlier turns), and every request kwarg except transport-only ones (`timeout`, `extra_headers`, `extra_query`, `user`, `metadata`, `stream`, `stream_options`).
 3. Embed the prompt text using the configured embedding model.
 4. Search the storage backend for entries matching `namespace`, `embedding_model_id`, and `context_hash` with cosine similarity ≥ threshold.
-5. On hit: return the cached response immediately.
+5. On hit: return the cached response immediately. (Async only: if an identical request is already in flight, wait for its result instead of searching.)
 6. On miss: call the original function, store the result, return the response.
 
 ## The four conditions for a cache hit

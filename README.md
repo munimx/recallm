@@ -90,6 +90,6 @@ create = cache.wrap(client.chat.completions.create, response_model=ChatCompletio
 - `stream=True` bypasses the cache entirely
 - Redis backend is not suitable for namespaces > 5,000 entries without partitioning
 - Sync callers using `RedisStorage` have no cache timeout; set `socket_timeout` on the sync Redis client
-- Concurrent identical misses each call the LLM (no request coalescing)
+- Concurrent identical requests are coalesced in the async path only; sync callers in different threads each call the LLM
 
 [Full docs](https://recallm.dev) · [Contributing](CONTRIBUTING.md) · [MIT License](LICENSE)

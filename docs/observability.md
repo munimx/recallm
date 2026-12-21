@@ -29,6 +29,7 @@ Events are emitted through structlog, so if your app configures structlog its pr
 |---|---|---|
 | `cache.hit` | `info` | `namespace`, `best_score`, `threshold`, `embedding_model` |
 | `cache.miss` | `info` | `namespace`, `best_score`, `threshold`, `embedding_model` |
+| `cache.coalesced` | `info` | `namespace` (served from an identical in-flight request; counted as a hit) |
 | `cache.stream_bypass` | `info` | `namespace`, `embedding_model` |
 | `cache.no_user_message_bypass` | `info` | `namespace`, `embedding_model` |
 | `cache.embed_failed` | `error` | `namespace`, `error` |

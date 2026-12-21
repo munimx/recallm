@@ -1,6 +1,9 @@
 """InMemoryStorage — dict-based storage with numpy-vectorized similarity search."""
 from __future__ import annotations
 
+import copy
+import dataclasses
+import json
 import threading
 
 import numpy as np
@@ -41,6 +44,9 @@ class InMemoryStorage(StorageBackend):
 
     def store(self, entry: CacheEntry) -> None:
         """Store a cache entry, evicting the namespace's oldest entry when full."""
+        # JSON round trip: detach from the caller's object and accept exactly
+        # what RedisStorage accepts (TypeError for non-JSON values).
+        entry = dataclasses.replace(entry, response=json.loads(json.dumps(entry.response)))
         entries = self._store.setdefault(entry.namespace, [])
         entries.append(entry)
         self._vectors[entry.id] = np.asarray(entry.embedding, dtype=np.float32)
@@ -99,7 +105,10 @@ class InMemoryStorage(StorageBackend):
         best_idx = int(np.argmax(scores))
         best_score = float(scores[best_idx])
         if best_score >= threshold:
-            return SearchResult(entry=candidates[best_idx], best_score=best_score)
+            # Each hit gets its own copy, so a caller editing it can't change the cache.
+            best = candidates[best_idx]
+            hit = dataclasses.replace(best, response=copy.deepcopy(best.response))
+            return SearchResult(entry=hit, best_score=best_score)
         return SearchResult(entry=None, best_score=best_score)
 
     def invalidate_namespace(self, namespace: str) -> int:

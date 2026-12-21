@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import copy
 import functools
 import inspect
 import logging
@@ -33,6 +34,8 @@ from llm_semantic_cache.storage.base import CacheEntry, StorageBackend
 _stdlib_logger = logging.getLogger("recallm")
 _stdlib_logger.addHandler(logging.NullHandler())
 log = structlog.wrap_logger(_stdlib_logger)
+
+_LEADER_FAILED = object()
 
 
 @dataclass
@@ -79,6 +82,7 @@ class SemanticCache:
         self._similarity_sum: float = 0.0
         self._similarity_hit_count: int = 0
         self._touched_namespaces: set[str] = set()
+        self._inflight: dict[tuple[int, str, str, str], asyncio.Future[Any]] = {}
         # Warm up the embedding model eagerly to prevent cold-start cache bypass.
         # The lazy load on first use can take seconds; we absorb this cost at init time.
         self._embedder.embed("warmup")
@@ -237,6 +241,52 @@ class SemanticCache:
             log.error("cache.lookup_params_failed", error=str(exc), namespace=namespace)
             return await fn(*args, **kwargs)
 
+        # Coalesce identical in-flight requests on this event loop: one caller
+        # (the leader) does the lookup and LLM call, the others wait for it.
+        loop = asyncio.get_running_loop()
+        key = (id(loop), namespace, context_hash, prompt_text)
+        leader = self._inflight.get(key)
+        if leader is not None:
+            result = await asyncio.shield(leader)
+            if result is not _LEADER_FAILED:
+                try:
+                    own_copy = copy.deepcopy(result)
+                except Exception:
+                    own_copy = _LEADER_FAILED
+                if own_copy is not _LEADER_FAILED:
+                    self._hits += 1
+                    record_hit(namespace)
+                    log.info("cache.coalesced", namespace=namespace)
+                    return own_copy
+            # The leader failed (or its response can't be copied): make our own call.
+            return await self._async_lookup_or_call(
+                fn, model_ref, args, kwargs, prompt_text, namespace, context_hash
+            )
+
+        future: asyncio.Future[Any] = loop.create_future()
+        self._inflight[key] = future
+        try:
+            response = await self._async_lookup_or_call(
+                fn, model_ref, args, kwargs, prompt_text, namespace, context_hash
+            )
+            future.set_result(response)
+            return response
+        finally:
+            del self._inflight[key]
+            if not future.done():
+                future.set_result(_LEADER_FAILED)
+
+    async def _async_lookup_or_call(
+        self,
+        fn: Callable[..., Any],
+        model_ref: list[type[Any] | None],
+        args: tuple[Any, ...],
+        kwargs: dict[str, Any],
+        prompt_text: str,
+        namespace: str,
+        context_hash: str,
+    ) -> Any:
+        """Return a cached response, or call fn and store its response."""
         embedding, cached, best_score = await self._async_lookup(
             prompt_text, namespace, context_hash, model_ref[0]
         )
@@ -463,8 +513,9 @@ class SemanticCache:
                 timeout=self._config.cache_timeout_seconds,
             )
             now = time.monotonic()
-            last = self._last_size_check.get(namespace, 0.0)
-            if now - last > 60.0:
+            last = self._last_size_check.get(namespace)
+            # None: first store; monotonic() can be < 60 right after boot.
+            if last is None or now - last > 60.0:
                 self._last_size_check[namespace] = now
                 size = await self._storage.anamespace_size(namespace)
                 record_namespace_size(namespace, size)
@@ -498,8 +549,9 @@ class SemanticCache:
             )
             self._storage.store(entry)
             now = time.monotonic()
-            last = self._last_size_check.get(namespace, 0.0)
-            if now - last > 60.0:
+            last = self._last_size_check.get(namespace)
+            # None: first store; monotonic() can be < 60 right after boot.
+            if last is None or now - last > 60.0:
                 self._last_size_check[namespace] = now
                 size = self._storage.namespace_size(namespace)
                 record_namespace_size(namespace, size)
