@@ -4,6 +4,11 @@ All notable changes to Recallm will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Changed
+- Recallm no longer prints every cache hit and miss to stdout. Log events go to the standard-library logger `recallm` and are silent until the application configures logging (`logging.basicConfig(level=logging.INFO)`). Apps that configure structlog still get its processors applied.
+
 ## [0.3.0] — 2026-12-21
 
 ### Fixed

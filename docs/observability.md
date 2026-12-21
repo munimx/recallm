@@ -11,7 +11,18 @@
 | `semantic_cache_similarity_score` | Histogram | — | Similarity score distribution |
 | `semantic_cache_stream_bypass_total` | Counter | `namespace` | `stream=True` bypasses |
 
-## Structlog events
+## Log events
+
+Recallm is silent by default. Events go to the standard-library logger named `recallm`, so you turn them on like any other library's logs:
+
+```python
+import logging
+
+logging.basicConfig(level=logging.INFO)            # everything at INFO
+logging.getLogger("recallm").setLevel(logging.WARNING)  # or: only problems
+```
+
+Events are emitted through structlog, so if your app configures structlog its processors (JSON rendering, timestamps, context vars) apply to these events too.
 
 | Event name | Level | Key fields |
 |---|---|---|
@@ -23,7 +34,8 @@
 | `cache.lookup_failed` | `error` | `namespace`, `error` |
 | `cache.lookup_params_failed` | `error` | `namespace`, `error` |
 | `cache.store_failed` | `error` | `error` |
-| `cache.namespace_too_large` | `warning` | `namespace`, `size`, `threshold` |
+| `cache.namespace_large` | `warning` | `namespace`, `size`, `threshold` |
+| `cache.timeout_exceeded` | `warning` | `namespace`, `elapsed_ms`, `timeout_ms`, `action` |
 
 ## Grafana dashboard
 
