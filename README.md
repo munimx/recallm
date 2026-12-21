@@ -63,7 +63,7 @@ print(stats.namespace_sizes)  # entry counts per namespace
 
 > **Deployment note:** `SemanticCache(...)` loads the embedding model synchronously.
 > In async frameworks (FastAPI, etc.), use `await cache.async_warmup()` during startup
-> instead of relying on the constructor — see [getting started](docs/getting-started.md).
+> instead of relying on the constructor — see [getting started](https://recallm.dev/getting-started/).
 
 | Use case | Expected hit rate | Why |
 |---|---|---|
@@ -86,10 +86,10 @@ create = cache.wrap(client.chat.completions.create, response_model=ChatCompletio
 
 ## Known limitations
 
-- Embeddings miss small but important differences: "Convert 10 miles to km" and "Convert 10 km to miles" score 0.99. Put the part that must match exactly into `cache_context`, and check your threshold with `benchmarks/pairs.py` ([details](docs/benchmarks.md#where-semantic-matching-goes-wrong)).
+- Embeddings miss small but important differences: "Convert 10 miles to km" and "Convert 10 km to miles" score 0.99. Put the part that must match exactly into `cache_context`, and check your threshold with `benchmarks/pairs.py` ([details](https://recallm.dev/benchmarks/#where-semantic-matching-goes-wrong)).
 - `stream=True` bypasses the cache entirely
 - Redis backend is not suitable for namespaces > 5,000 entries without partitioning
 - Sync callers using `RedisStorage` have no cache timeout; set `socket_timeout` on the sync Redis client
 - Concurrent identical requests are coalesced in the async path only; sync callers in different threads each call the LLM
 
-[Full docs](https://recallm.dev) · [Contributing](CONTRIBUTING.md) · [MIT License](LICENSE)
+[Full docs](https://recallm.dev) · [Contributing](https://recallm.dev/contributing/) · [MIT License](https://github.com/munimx/recallm/blob/main/LICENSE)
