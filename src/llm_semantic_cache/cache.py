@@ -116,11 +116,20 @@ class SemanticCache:
         fn: Callable[..., Any],
         *,
         mode: Literal["auto", "sync", "async"] = "auto",
+        response_model: type[Any] | None = None,
     ) -> Callable[..., Any]:
-        """Return a wrapped callable that applies semantic caching."""
+        """Return a wrapped callable that applies semantic caching.
+
+        Responses are stored as JSON. On a hit, they are converted back with
+        ``response_model.model_validate()`` so callers get the same type a miss
+        returns (e.g. ``openai.types.chat.ChatCompletion``). Without
+        ``response_model`` the wrapper uses the Pydantic type of the first miss
+        it sees; until then (e.g. hits right after a restart) it returns dicts.
+        """
+        model_ref: list[type[Any] | None] = [response_model]
         if mode == "async" or (mode == "auto" and self._is_async(fn)):
-            return self._make_async_wrapper(fn)
-        return self._make_sync_wrapper(fn)
+            return self._make_async_wrapper(fn, model_ref)
+        return self._make_sync_wrapper(fn, model_ref)
 
     def invalidate_namespace(self, namespace: str) -> int:
         """Invalidate all cache entries in a namespace. Returns count deleted."""
@@ -168,24 +177,28 @@ class SemanticCache:
         """
         await asyncio.to_thread(self._embedder.embed, "warmup")
 
-    def _make_async_wrapper(self, fn: Callable[..., Any]) -> Callable[..., Any]:
+    def _make_async_wrapper(
+        self, fn: Callable[..., Any], model_ref: list[type[Any] | None]
+    ) -> Callable[..., Any]:
         @functools.wraps(fn)
         async def async_wrapper(*args: Any, **kwargs: Any) -> Any:
-            return await self._async_cached_call(fn, *args, **kwargs)
+            return await self._async_cached_call(fn, model_ref, *args, **kwargs)
 
         async_wrapper.__wrapped__ = fn
         return async_wrapper
 
-    def _make_sync_wrapper(self, fn: Callable[..., Any]) -> Callable[..., Any]:
+    def _make_sync_wrapper(
+        self, fn: Callable[..., Any], model_ref: list[type[Any] | None]
+    ) -> Callable[..., Any]:
         @functools.wraps(fn)
         def sync_wrapper(*args: Any, **kwargs: Any) -> Any:
-            return self._sync_cached_call(fn, *args, **kwargs)
+            return self._sync_cached_call(fn, model_ref, *args, **kwargs)
 
         sync_wrapper.__wrapped__ = fn
         return sync_wrapper
 
     async def _async_cached_call(
-        self, fn: Callable[..., Any], *args: Any, **kwargs: Any
+        self, fn: Callable[..., Any], model_ref: list[type[Any] | None], *args: Any, **kwargs: Any
     ) -> Any:
         """Async cache execution path with fail-open and timeout."""
         cache_context, namespace = self._validate_call_kwargs(kwargs)
@@ -216,7 +229,7 @@ class SemanticCache:
             return await fn(*args, **kwargs)
 
         embedding, cached, best_score = await self._async_lookup(
-            prompt_text, namespace, context_hash
+            prompt_text, namespace, context_hash, model_ref[0]
         )
         self._touched_namespaces.add(namespace)
         if best_score is not None:
@@ -237,6 +250,7 @@ class SemanticCache:
             return cached
 
         response = await fn(*args, **kwargs)
+        self._remember_type(model_ref, response)
         if embedding:
             await self._async_store(
                 prompt_text,
@@ -258,7 +272,7 @@ class SemanticCache:
         return response
 
     def _sync_cached_call(
-        self, fn: Callable[..., Any], *args: Any, **kwargs: Any
+        self, fn: Callable[..., Any], model_ref: list[type[Any] | None], *args: Any, **kwargs: Any
     ) -> Any:
         """Sync cache execution path with fail-open."""
         cache_context, namespace = self._validate_call_kwargs(kwargs)
@@ -288,7 +302,9 @@ class SemanticCache:
             log.error("cache.lookup_params_failed", error=str(exc), namespace=namespace)
             return fn(*args, **kwargs)
 
-        embedding, cached, best_score = self._sync_lookup(prompt_text, namespace, context_hash)
+        embedding, cached, best_score = self._sync_lookup(
+            prompt_text, namespace, context_hash, model_ref[0]
+        )
         self._touched_namespaces.add(namespace)
         if best_score is not None:
             record_similarity_score(best_score)
@@ -308,6 +324,7 @@ class SemanticCache:
             return cached
 
         response = fn(*args, **kwargs)
+        self._remember_type(model_ref, response)
         if embedding:
             self._sync_store(
                 prompt_text,
@@ -329,7 +346,11 @@ class SemanticCache:
         return response
 
     async def _async_lookup(
-        self, prompt_text: str, namespace: str, context_hash: str
+        self,
+        prompt_text: str,
+        namespace: str,
+        context_hash: str,
+        response_model: type[Any] | None = None,
     ) -> tuple[list[float], Any | None, float | None]:
         """Attempt cache lookup with timeout and fail-open on error."""
         try:
@@ -354,7 +375,10 @@ class SemanticCache:
             )
             if result is None:
                 return embedding, None, None
-            response = result.entry.response if result.entry is not None else None
+            response: Any = result.entry.response if result.entry is not None else None
+            if response is not None and response_model is not None:
+                # Inside the try: a payload that no longer validates is a miss.
+                response = response_model.model_validate(response)
             return embedding, response, result.best_score
         except TimeoutError:
             elapsed_ms = int((time.perf_counter() - op_start) * 1000)
@@ -374,7 +398,11 @@ class SemanticCache:
             return embedding, None, None
 
     def _sync_lookup(
-        self, prompt_text: str, namespace: str, context_hash: str
+        self,
+        prompt_text: str,
+        namespace: str,
+        context_hash: str,
+        response_model: type[Any] | None = None,
     ) -> tuple[list[float], Any | None, float | None]:
         """Sync cache lookup with fail-open on error."""
         try:
@@ -394,7 +422,10 @@ class SemanticCache:
             )
             if result is None:
                 return embedding, None, None
-            response = result.entry.response if result.entry is not None else None
+            response: Any = result.entry.response if result.entry is not None else None
+            if response is not None and response_model is not None:
+                # Inside the try: a payload that no longer validates is a miss.
+                response = response_model.model_validate(response)
             return embedding, response, result.best_score
         except Exception as exc:
             record_cache_error("lookup")
@@ -471,6 +502,11 @@ class SemanticCache:
         except Exception as exc:
             record_cache_error("store")
             log.error("cache.store_failed", error=str(exc))
+
+    @staticmethod
+    def _remember_type(model_ref: list[type[Any] | None], response: Any) -> None:
+        if model_ref[0] is None and hasattr(type(response), "model_validate"):
+            model_ref[0] = type(response)
 
     def _extract_prompt(self, messages: Any) -> tuple[str, list[Any]] | None:
         """Split OpenAI-style messages (Pydantic or dict) into prompt and the rest."""

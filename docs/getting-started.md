@@ -43,6 +43,16 @@ cache_context={"request_id": str(uuid4())}  # unique every call = 0% hit rate
 cache_context={}  # answer depends on user_id → wrong cache hits
 ```
 
+## Getting the same response type back
+
+Responses are stored as JSON. On a hit, Recallm rebuilds the Pydantic type your function returned on its first miss, so `resp.choices[0].message.content` works on hits too. After a restart, the first hits happen before any miss, so pass the type explicitly:
+
+```python
+from openai.types.chat import ChatCompletion
+
+create = cache.wrap(client.chat.completions.create, response_model=ChatCompletion)
+```
+
 ## Choosing a threshold
 
 Use `strict` (`0.97`) for code generation or factual Q&A where false positives are costly, `balanced` (`0.92`) for general assistants and summarization workloads, and `loose` (`0.85`) for repetitive support-style prompts where recall matters most. Start with `balanced`, measure hit rate and quality on your own traffic, then increase threshold to reduce wrong hits or decrease it to improve hit rate.
