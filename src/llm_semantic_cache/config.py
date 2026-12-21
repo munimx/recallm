@@ -49,7 +49,11 @@ class CacheConfig:
     """Embedding model identifier. Used for model_id tagging on cache entries."""
 
     cache_timeout_seconds: float = 0.2
-    """Timeout in seconds for cache operations (embed + storage lookup).
+    """Timeout in seconds for cache storage operations (lookup and store).
+
+    Embedding is not covered: it runs in a worker thread in the async path.
+    Call ``await cache.async_warmup()`` at startup so the first request does not
+    pay the model-load cost.
 
     IMPORTANT: This timeout is enforced only in the async path (asyncio.wait_for).
     Sync callers using RedisStorage have no timeout protection — if Redis is slow

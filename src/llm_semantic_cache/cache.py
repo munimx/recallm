@@ -332,7 +332,8 @@ class SemanticCache:
         """Attempt cache lookup with timeout and fail-open on error."""
         try:
             with measure_embedding_latency():
-                embedding = self._embedder.embed(prompt_text)
+                # Embedding is CPU-bound; run it off the event loop.
+                embedding = await asyncio.to_thread(self._embedder.embed, prompt_text)
         except Exception as exc:
             record_cache_error("embed")
             log.error("cache.embed_failed", error=str(exc), namespace=namespace)

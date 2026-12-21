@@ -733,3 +733,37 @@ async def test_async_lookup_timeout_emits_warning(fake_embedder: Any) -> None:
     assert "elapsed_ms" in timeout_event
     assert "timeout_ms" in timeout_event
     assert timeout_event.get("action") == "bypass"
+
+
+@pytest.mark.asyncio
+async def test_async_embed_does_not_block_event_loop(fake_embedder: Any) -> None:
+    import time
+
+    class SlowEmbedder:
+        model_id = "slow"
+
+        def embed(self, text: str) -> list[float]:
+            time.sleep(0.2)
+            return list(fake_embedder.embed(text))
+
+    cache = SemanticCache(
+        storage=InMemoryStorage(), config=CacheConfig(), embedder=SlowEmbedder()
+    )
+
+    async def create(**_: Any) -> dict[str, Any]:
+        return RESPONSE
+
+    ticks = 0
+
+    async def ticker() -> None:
+        nonlocal ticks
+        while True:
+            ticks += 1
+            await asyncio.sleep(0.01)
+
+    task = asyncio.create_task(ticker())
+    await asyncio.sleep(0)
+    await cache.wrap(create)(messages=MESSAGES, cache_context={})
+    task.cancel()
+    # A blocking embed would starve the ticker for the whole 0.2s.
+    assert ticks >= 5
