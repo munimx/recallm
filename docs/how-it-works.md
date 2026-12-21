@@ -3,7 +3,7 @@
 ## The decision path
 
 1. Extract the last user message from `messages` — text-only content parts are joined; if none found (or it has image, audio or file parts), bypass cache and call the LLM.
-2. Compute `context_hash`: SHA-256 over `cache_context`, every other message (system prompt, earlier turns), and every request kwarg except transport-only ones (`timeout`, `extra_headers`, `extra_query`, `user`, `metadata`, `stream`, `stream_options`).
+2. Compute `context_hash`: SHA-256 over `cache_context`, every other message (system prompt, earlier turns), the prompt message's own fields and position (e.g. `name`, an assistant prefill after it), and every request kwarg except transport-only ones (`timeout`, `extra_query`, `user`, `metadata`, `stream`, `stream_options`). `extra_headers` is keyed because headers such as `anthropic-beta` change the output; put per-request IDs in `metadata` or the client's default headers instead. A Pydantic class passed as `response_format` is keyed by its JSON schema.
 3. Embed the prompt text using the configured embedding model.
 4. Search the storage backend for entries matching `namespace`, `embedding_model_id`, and `context_hash` with cosine similarity ≥ threshold.
 5. On hit: return the cached response immediately. (Async only: if an identical request is already in flight, wait for its result instead of searching.)
