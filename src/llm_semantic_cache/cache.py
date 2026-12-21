@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import functools
 import inspect
+import logging
 import time
 import uuid
 from collections.abc import Callable
@@ -26,7 +27,11 @@ from llm_semantic_cache.metrics import (
 from llm_semantic_cache.prompt import split_prompt
 from llm_semantic_cache.storage.base import CacheEntry, StorageBackend
 
-log = structlog.get_logger(__name__)
+# Route events through the stdlib "recallm" logger: silent until the app
+# configures logging, and still processed by the app's structlog config if any.
+_stdlib_logger = logging.getLogger("recallm")
+_stdlib_logger.addHandler(logging.NullHandler())
+log = structlog.wrap_logger(_stdlib_logger)
 
 
 @dataclass
